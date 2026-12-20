@@ -17,7 +17,8 @@ export type Removal = "trash" | "permanent";
 /** Something the plugin asks the server to do once. The server reports the id as done. */
 export interface Request {
 	id: string;
-	type: "allow" | "resume" | "emptyTrash" | "switch" | "archive";
+	type: "allow" | "resume" | "emptyTrash" | "switch" | "archive" | "sync" | "importFiles";
+	/** What the request is about: a path or an id, and for importFiles "on" or "off". */
 	target?: string;
 	kind?: "note" | "notebook";
 	to?: "notebook" | "pdf";
@@ -90,6 +91,13 @@ export interface ServerStatus {
 	trashDays: number;
 	conflicts: Conflict[];
 	asNotebook: string[];
+	/**
+	 * Whether the reMarkable lists the vault under Import files. Null from a server that does not
+	 * say: that server takes no sync request and no Import files request either.
+	 */
+	importFiles: boolean | null;
+	/** When the reMarkable's menu entries last asked the server, and for what; null when not yet. */
+	menu: { at: number; what: string } | null;
 }
 
 export function defaultSettings(): SyncSettings {
@@ -214,6 +222,8 @@ export function parseStatus(text: string): ServerStatus | null {
 		trashDays: count(data.trashDays) || 30,
 		conflicts: parseConflicts(data.conflicts),
 		asNotebook: strings(data.asNotebook),
+		importFiles: typeof data.importFiles === "boolean" ? data.importFiles : null,
+		menu: isRecord(data.menu) && typeof data.menu.what === "string" ? { at: count(data.menu.at), what: data.menu.what } : null,
 	};
 }
 

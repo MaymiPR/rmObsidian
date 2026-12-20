@@ -54,7 +54,6 @@ export class FolderModal extends Modal {
 	constructor(
 		app: App,
 		private heading: string,
-		private explain: string,
 		private rootHint: string,
 		private folders: string[],
 		current: Choices,
@@ -74,8 +73,6 @@ export class FolderModal extends Modal {
 		this.titleEl.setText(this.heading);
 		const el = this.contentEl;
 		el.empty();
-		el.createEl("p", { cls: "rmobsidian-modal-explain", text: this.explain });
-
 		const search = el.createEl("input", { cls: "rmobsidian-search", type: "search", placeholder: "Filter folders" });
 		search.addEventListener("input", () => {
 			this.filter = search.value.trim().toLowerCase();

@@ -20,17 +20,23 @@ export class CompareModal extends Modal {
 		const cut = this.path.lastIndexOf("/");
 		this.titleEl.setText(this.path.slice(cut + 1).replace(/\.md$/, ""));
 		const el = this.contentEl;
-		el.createDiv({
-			cls: "rmobsidian-modal-explain",
-			text: `${cut < 0 ? "" : this.path.slice(0, cut) + " · "}Changed on the reMarkable and here before the two could sync. The note holds the reMarkable's version for now.`,
-		});
+		if (cut >= 0) el.createDiv({ cls: "rmobsidian-modal-explain", text: this.path.slice(0, cut) });
 
 		const rows = sideBySide(this.remarkable, this.obsidian);
 		const differing = rows.filter((row) => row.kind !== "same").length;
 		const view = el.createDiv({ cls: "rmobsidian-compare" });
+		// on a phone one side shows at a time, chosen by its head; on a wide screen both show
 		const head = view.createDiv({ cls: "rmobsidian-compare-head" });
-		this.columnHead(head, "remarkable", "remarkable", "On the reMarkable");
-		this.columnHead(head, "obsidian", "vault", "In this vault");
+		const heads = [
+			this.columnHead(head, "remarkable", "remarkable", "On the reMarkable"),
+			this.columnHead(head, "obsidian", "vault", "In the vault"),
+		];
+		const show = (side: "remarkable" | "obsidian") => {
+			view.dataset.show = side;
+			for (const cell of heads) cell.setAttribute("aria-pressed", String(cell.dataset.side === side));
+		};
+		for (const cell of heads) cell.addEventListener("click", () => show(cell.dataset.side === "obsidian" ? "obsidian" : "remarkable"));
+		show("remarkable");
 		const body = view.createDiv({ cls: "rmobsidian-compare-body" });
 		for (const row of rows) this.drawRow(body, row);
 
@@ -44,7 +50,7 @@ export class CompareModal extends Modal {
 		};
 		new Setting(foot)
 			.addButton((button) => button.setButtonText("Keep the reMarkable's").setTooltip("The note stays as it is now").onClick(pick("remarkable")))
-			.addButton((button) => button.setButtonText("Keep this vault's").setTooltip("Your version replaces the reMarkable's").onClick(pick("obsidian")))
+			.addButton((button) => button.setButtonText("Keep the vault's").setTooltip("Your version replaces the reMarkable's").onClick(pick("obsidian")))
 			.addButton((button) =>
 				button.setButtonText("Keep both").setTooltip("Every line of either version, once, in order").setCta().onClick(pick("both")),
 			);
@@ -54,10 +60,12 @@ export class CompareModal extends Modal {
 		this.contentEl.empty();
 	}
 
-	private columnHead(el: HTMLElement, side: "remarkable" | "obsidian", icon: string, label: string) {
-		const cell = el.createDiv({ cls: `rmobsidian-compare-title rmobsidian-side-${side}` });
+	private columnHead(el: HTMLElement, side: "remarkable" | "obsidian", icon: string, label: string): HTMLElement {
+		const cell = el.createEl("button", { cls: `rmobsidian-compare-title rmobsidian-side-${side}` });
+		cell.dataset.side = side;
 		setIcon(cell.createSpan({ cls: "rmobsidian-compare-icon" }), icon);
 		cell.createSpan({ text: label });
+		return cell;
 	}
 
 	private drawRow(el: HTMLElement, row: Row) {
