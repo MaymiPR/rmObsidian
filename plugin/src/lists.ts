@@ -32,7 +32,7 @@ export class ListModal extends Modal {
 	private draw() {
 		const el = this.contentEl;
 		el.empty();
-		el.createEl("p", { cls: "rmobsidian-modal-explain", text: this.explain });
+		if (this.explain !== "") el.createEl("p", { cls: "rmobsidian-modal-explain", text: this.explain });
 		const lines = this.lines();
 		const list = el.createDiv({ cls: "rmobsidian-list" });
 		if (lines.length === 0) list.createDiv({ cls: "rmobsidian-tree-empty", text: "Nothing here." });

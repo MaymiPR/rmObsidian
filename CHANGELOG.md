@@ -63,7 +63,7 @@ is [rmfakecloud-rs](https://github.com/MaymiPR/rmfakecloud-rs), which syncs the 
   put in rmfakecloud's Archive: **Archive on the server** in a note's right-click menu or the command palette, and in
   the reMarkable's **More** menu for any one held document, right below the reMarkable's own archive entry and with
   its icon. The note stays in the vault and no longer syncs; restored from rmfakecloud's Archive, it syncs again.
-- **List numbers (Plugin):** with "Show list numbers as the reMarkable does", nested numbered lists show 1. at the
+- **List numbers (Plugin):** with "reMarkable list numbers", nested numbered lists show 1. at the
   first level, a. at the second and i. at the third, as on the reMarkable, while you edit and in reading view.
 - **Empty folders (Plugin):** empty folders inside the vault's reMarkable folder are removed, such as one left
   after deleting its last note by hand; LiveSync syncs notes, not folders, so the server can not see them.
@@ -78,6 +78,16 @@ is [rmfakecloud-rs](https://github.com/MaymiPR/rmfakecloud-rs), which syncs the 
 
 ### Improved
 
+- **Settings on one page (Plugin):** the settings screen is one page in the manner of the server's Obsidian page:
+  the state on top with one word (Works, Paused, Syncing, Silent, Failed), what needs an answer under **Needs you**,
+  and rows that open in place, each a name and one state word in the server's names. The two inner pages are gone.
+- **Phones (Plugin):** on a phone a row's choice sits under its name at full width, buttons and boxes are 44 px
+  high, the folder window's rows are 44 px high, and the compare window shows one version at a time, chosen by its
+  two heads. The compare window's reMarkable column has its colour again.
+- **Sync now, Import files, menu entries (Plugin):** with rmfakecloud-rs from the version that reports it, **Sync
+  now** asks the server for a sync, **Vault under Import files** lists the vault on the reMarkable or takes it off,
+  **Menu entries** shows when the reMarkable's entries were last used, and **Recent activity** has **Copy**. An
+  older server shows none of the three.
 - **The vault's two files (Plugin):** `reMarkable/rmObsidian settings.json` and `reMarkable/rmObsidian status.json`,
   found whatever the case of their names, so a vault that still has the `rMObsidian` spelling keeps its settings. The
   server renames the files; the plugin makes a new settings file only when no spelling of it is there.
