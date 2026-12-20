@@ -80,9 +80,13 @@ is [rmfakecloud-rs](https://github.com/MaymiPR/rmfakecloud-rs), which syncs the 
 
 - **Settings on one page (Plugin):** the settings screen is laid out as the server's Obsidian page, with its names,
   order and grouping: **Sync** with one state word (Connected, Paused, Syncing, Needs you, Failed, No report) and
-  **Pause everything**; **Needs you**; **Folders**; then **Settings** as rows that open in place: reMarkable,
+  **Pause everything**; **Needs you**; **Folders**; then four groups that open in place: reMarkable,
   Obsidian Vault, File management and Advanced. The two inner pages are
   gone. What needs the server itself stays on its page.
+- **Obsidian's own frame (Plugin):** the settings screen is built from Obsidian's own rows and groups, so the app
+  draws every card, on a phone as on a computer; the plugin draws no box, border or background of its own. The
+  sync's state word leads its line, **Needs you** and **Folders** are group headings, and reMarkable, Obsidian
+  Vault, File management and Advanced are headings that open and close their group with an arrow.
 - **When a note is removed (Plugin):** a choice, **To Trash** or **Delete for good**, in place of a red button. Only
   switching to **Delete for good** asks, with a tick, and says first what happens to handwriting. **Allow** for
   removals that wait asks without a tick, since they go to the trash.

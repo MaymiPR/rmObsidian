@@ -1,18 +1,20 @@
 import {
 	App,
+	ExtraButtonComponent,
 	MarkdownView,
 	Menu,
 	Notice,
 	Plugin,
 	PluginSettingTab,
 	Setting,
+	SettingGroup,
 	TAbstractFile,
 	TFile,
 	TFolder,
 	addIcon,
 	debounce,
 	normalizePath,
-	setIcon,
+	requireApiVersion,
 } from "obsidian";
 import {
 	Choices,
@@ -497,13 +499,15 @@ const COPY_DELETED: Record<CopyDeleted, string> = { keep: "Keep the original, st
 /**
  * The settings screen: the server's Obsidian page, as far as a vault can do what it does. The same
  * names, order and grouping: the sync's state, what needs an answer, the folders, then the settings
- * as rows that open in place. What needs the server itself (the tablet's patches, config.qml, the
+ * as groups that open in place. Every row and group is Obsidian's own, so the app draws the frame,
+ * on a phone as on a computer; the plugin draws none. What needs the server itself (the tablet's patches, config.qml, the
  * database, the heartbeat address, disconnecting) stays on the server's page.
  */
 class RmObsidianSettingTab extends PluginSettingTab {
 	private open = false;
 	private bodyEl: HTMLElement | null = null;
 	private lineEl: HTMLElement | null = null;
+	private wordEl: HTMLElement | null = null;
 	private drawnFor = "";
 	/** The settings rows that are open: they stay so while the screen is redrawn. */
 	private folds = new Set<FoldId>();
@@ -537,6 +541,7 @@ class RmObsidianSettingTab extends PluginSettingTab {
 		const key = JSON.stringify([ready, settings, status ? { ...status, time: "" } : null, conflicts, silent]);
 		if (key === this.drawnFor) {
 			this.lineEl?.setText(this.syncLine());
+			if (this.wordEl) this.state(this.wordEl, ...this.syncWord());
 			return;
 		}
 		this.drawnFor = key;
@@ -573,13 +578,12 @@ class RmObsidianSettingTab extends PluginSettingTab {
 		const asks = ready && status !== null && status.importFiles !== null;
 
 		const now = this.group(el);
-		const sync = new Setting(now).setName("Sync").setDesc(this.syncLine());
-		sync.settingEl.addClass("rmobsidian-sync");
-		const icon = createSpan({ cls: "rmobsidian-icon" });
-		setIcon(icon, ICON);
-		sync.settingEl.prepend(icon);
-		this.lineEl = sync.descEl;
-		this.word(sync, ...this.syncWord());
+		// the state word, then how the sync stands, as the row's own second line
+		const said = createFragment();
+		this.wordEl = said.createSpan({ cls: "rmobsidian-state" });
+		this.state(this.wordEl, ...this.syncWord());
+		this.lineEl = said.createSpan({ cls: "rmobsidian-line", text: this.syncLine() });
+		const sync = new Setting(now).setName("Sync").setDesc(said);
 		if (asks) {
 			sync.addButton((button) =>
 				button
@@ -595,8 +599,7 @@ class RmObsidianSettingTab extends PluginSettingTab {
 
 		this.drawNeeds(el, status);
 
-		this.section(el, "Folders");
-		const folders = this.group(el);
+		const folders = this.group(el, "Folders");
 		this.folderRow(folders, "send", "Send to the reMarkable", status.vaultFolders);
 		this.folderRow(folders, "import", "Bring into the vault", status.remarkableFolders);
 		if (status.importFiles !== null) {
@@ -608,8 +611,7 @@ class RmObsidianSettingTab extends PluginSettingTab {
 			);
 		}
 
-		this.section(el, "Settings");
-		const folds = el.createDiv({ cls: "rmobsidian-folds" });
+		const folds = el;
 
 		const notes = this.fold(folds, "notes", "reMarkable", TEXT_SIZES[settings.pdf.textSize]);
 		this.select(notes, "Text size", TEXT_SIZES, settings.pdf.textSize, (s, value) => {
@@ -648,9 +650,7 @@ class RmObsidianSettingTab extends PluginSettingTab {
 		const conflicts = this.plugin.openConflicts();
 		const waiting = status.waiting;
 		if (conflicts.length === 0 && !waiting) return;
-		this.section(el, "Needs you");
-		const group = this.group(el);
-		group.addClass("rmobsidian-needs");
+		const group = this.group(el, "Needs you");
 		for (const conflict of conflicts) {
 			new Setting(group)
 				.setName(conflict.note.slice(conflict.note.lastIndexOf("/") + 1).replace(/\.md$/, ""))
@@ -761,11 +761,9 @@ class RmObsidianSettingTab extends PluginSettingTab {
 					}),
 				);
 		}
-		const stoppedRow = new Setting(el).setName("No longer synced");
-		this.word(stoppedRow, "", String(stopped));
+		const stoppedRow = new Setting(el).setName("No longer synced").setDesc(String(stopped));
 		if (stopped > 0) stoppedRow.addButton((button) => button.setButtonText("Show").onClick(() => this.showStopped()));
-		const trashRow = new Setting(el).setName("Trash");
-		this.word(trashRow, "", String(trash));
+		const trashRow = new Setting(el).setName("Trash").setDesc(String(trash));
 		if (trash > 0) trashRow.addButton((button) => button.setButtonText("Show").onClick(() => this.showTrash()));
 		if (inVault > 0 && !this.plugin.asked("emptyTrash")) {
 			trashRow.addButton((button) =>
@@ -827,37 +825,63 @@ class RmObsidianSettingTab extends PluginSettingTab {
 		}).open();
 	}
 
-	/** A heading above a group, as the server's page has them. */
-	private section(el: HTMLElement, name: string) {
-		el.createDiv({ cls: "rmobsidian-section", text: name });
-	}
-
-	private group(el: HTMLElement): HTMLElement {
-		return el.createDiv({ cls: "rmobsidian-group" });
-	}
-
-	/** One state word before a row's buttons. */
-	private word(row: Setting, mood: Mood, text: string) {
-		const el = createSpan({ cls: "rmobsidian-state", text });
-		if (mood !== "") el.addClass(`is-${mood}`);
-		row.controlEl.prepend(el);
-	}
-
-	/** A settings row that opens in place: its name, and one word for what is inside. */
-	private fold(el: HTMLElement, id: FoldId, name: string, word: string, mood: Mood = ""): HTMLElement {
-		const details = el.createEl("details", { cls: "rmobsidian-fold" });
-		details.open = this.folds.has(id);
-		const summary = details.createEl("summary");
-		summary.createSpan({ cls: "rmobsidian-fold-name", text: name });
-		if (word !== "") {
-			const state = summary.createSpan({ cls: "rmobsidian-state", text: word });
-			if (mood !== "") state.addClass(`is-${mood}`);
+	/**
+	 * A group of rows, with its heading: Obsidian's own group where the app has one (1.11 on), which
+	 * it frames itself; before that a heading row and the rows after it. Returns where the rows go.
+	 */
+	private group(el: HTMLElement, heading?: string | DocumentFragment, extra?: (button: ExtraButtonComponent) => void): HTMLElement {
+		if (requireApiVersion("1.11.0")) {
+			const group = new SettingGroup(el);
+			if (heading !== undefined) group.setHeading(heading);
+			if (extra) group.addExtraButton(extra);
+			return group.listEl;
 		}
-		details.addEventListener("toggle", () => {
-			if (details.open) this.folds.add(id);
-			else this.folds.delete(id);
+		const box = el.createDiv({ cls: "setting-group" });
+		if (heading !== undefined) {
+			const head = new Setting(box).setName(heading).setHeading();
+			if (extra) head.addExtraButton(extra);
+		}
+		return box.createDiv({ cls: "setting-items" });
+	}
+
+	/** One state word with its dot. */
+	private state(el: HTMLElement, mood: Mood, text: string) {
+		el.setText(text);
+		for (const m of ["ok", "warn", "busy"]) el.toggleClass(`is-${m}`, m === mood);
+	}
+
+	/**
+	 * A group that opens in place: its heading is its name and one word for what is inside, and
+	 * the arrow at its end, or the heading itself, opens and closes it.
+	 */
+	private fold(el: HTMLElement, id: FoldId, name: string, word: string): HTMLElement {
+		const heading = createFragment();
+		heading.createSpan({ text: name });
+		if (word !== "") heading.createSpan({ cls: "rmobsidian-state rmobsidian-fold-word", text: word });
+		let arrow: ExtraButtonComponent | null = null;
+		const arrowEl = (): EventTarget => arrow?.extraSettingsEl ?? el;
+		const show = () => {
+			const open = this.folds.has(id);
+			list.toggle(open);
+			arrow?.setIcon(open ? "chevron-up" : "chevron-down").setTooltip(open ? `Close ${name}` : `Open ${name}`);
+			arrow?.extraSettingsEl.setAttr("aria-expanded", String(open));
+		};
+		const flip = () => {
+			if (this.folds.has(id)) this.folds.delete(id);
+			else this.folds.add(id);
+			show();
+		};
+		const list = this.group(el, heading, (button) => {
+			arrow = button.onClick(flip);
 		});
-		return details.createDiv({ cls: "rmobsidian-fold-body" });
+		const head = list.parentElement?.querySelector(":scope > .setting-item-heading");
+		head?.addClass("rmobsidian-fold-head");
+		head?.addEventListener("click", (event) => {
+			// the arrow has its own press
+			if (!event.composedPath().includes(arrowEl())) flip();
+		});
+		show();
+		return list;
 	}
 
 	private toggle(el: HTMLElement, name: string, value: boolean, change: (settings: SyncSettings, on: boolean) => void, after?: () => void) {
