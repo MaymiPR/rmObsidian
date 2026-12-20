@@ -362,19 +362,22 @@ export default class RmObsidianPlugin extends Plugin {
 		return this.settings.requests.some((r) => r.type === type && r.target === target);
 	}
 
-	/** What a request for Import files not yet reported done asks for, or null when there is none. */
-	importFilesAsked(): boolean | null {
-		const last = this.settings.requests.filter((r) => r.type === "importFiles").pop();
+	/** What a request of this kind not yet reported done asks for, or null when there is none. */
+	switchAsked(type: "importFiles" | "keepHandwriting"): boolean | null {
+		const last = this.settings.requests.filter((r) => r.type === type).pop();
 		return last ? last.target === "on" : null;
 	}
 
-	/** Ask the server to list the vault under the reMarkable's Import files, or to take it off. */
-	async askImportFiles(on: boolean) {
+	/**
+	 * Ask the server to switch something it holds itself: the vault under the reMarkable's Import files,
+	 * or a removed note's notebook kept in Archive.
+	 */
+	async askSwitch(type: "importFiles" | "keepHandwriting", on: boolean) {
 		const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 		await this.update((s) => {
 			// one request stands: the last word
-			s.requests = s.requests.filter((r) => r.type !== "importFiles");
-			if (this.status?.importFiles !== on) s.requests.push({ id, type: "importFiles", target: on ? "on" : "off" });
+			s.requests = s.requests.filter((r) => r.type !== type);
+			if (this.status?.[type] !== on) s.requests.push({ id, type, target: on ? "on" : "off" });
 		});
 	}
 
@@ -475,7 +478,7 @@ export default class RmObsidianPlugin extends Plugin {
 	}
 }
 
-type FoldId = "notes" | "notebooks" | "menu" | "rules" | "kept" | "advanced";
+type FoldId = "notes" | "notebooks" | "rules" | "advanced";
 type Mood = "ok" | "warn" | "busy" | "";
 
 const plural = (count: number, one: string) => (count === 1 ? `1 ${one}` : `${count} ${one}s`);
@@ -596,10 +599,10 @@ class RmObsidianSettingTab extends PluginSettingTab {
 		this.folderRow(folders, "send", "Send to the reMarkable", status.vaultFolders);
 		this.folderRow(folders, "import", "Bring into the vault", status.remarkableFolders);
 		if (status.importFiles !== null) {
-			const wanted = this.plugin.importFilesAsked();
+			const wanted = this.plugin.switchAsked("importFiles");
 			new Setting(folders).setName("Vault under Import files").addToggle((toggle) =>
 				toggle.setValue(wanted ?? status.importFiles === true).onChange((on) => {
-					void this.plugin.askImportFiles(on).then(() => this.refresh());
+					void this.plugin.askSwitch("importFiles", on).then(() => this.refresh());
 				}),
 			);
 		}
@@ -607,7 +610,7 @@ class RmObsidianSettingTab extends PluginSettingTab {
 		this.section(el, "Settings");
 		const folds = el.createDiv({ cls: "rmobsidian-folds" });
 
-		const notes = this.fold(folds, "notes", "Notes on the reMarkable", TEXT_SIZES[settings.pdf.textSize]);
+		const notes = this.fold(folds, "notes", "reMarkable", TEXT_SIZES[settings.pdf.textSize]);
 		this.select(notes, "Text size", TEXT_SIZES, settings.pdf.textSize, (s, value) => {
 			s.pdf.textSize = value;
 		});
@@ -616,7 +619,7 @@ class RmObsidianSettingTab extends PluginSettingTab {
 		});
 
 		const on = [settings.notebooks.writeBack, settings.notebooks.pageImages, settings.display.remarkableNumbers].filter(Boolean).length;
-		const notebooks = this.fold(folds, "notebooks", "Notebooks in the vault", `${on} on`);
+		const notebooks = this.fold(folds, "notebooks", "Obsidian Vault", `${on} on`);
 		this.toggle(notebooks, "Vault edits change the reMarkable", settings.notebooks.writeBack, (s, value) => {
 			s.notebooks.writeBack = value;
 		});
@@ -633,14 +636,7 @@ class RmObsidianSettingTab extends PluginSettingTab {
 			() => this.plugin.redrawReading(),
 		);
 
-		if (asks) {
-			const menu = this.fold(folds, "menu", "Menu entries", status.menu ? "Works" : "", status.menu ? "ok" : "");
-			if (status.menu) new Setting(menu).setName("Last asked").setDesc(`${when(status.menu.at)}: ${status.menu.what}`);
-			new Setting(menu).setName("config.qml").setDesc("On the server's Obsidian page");
-		}
-
-		this.drawRules(folds, settings, status);
-		this.drawKept(folds, status);
+		this.drawKept(this.drawRules(folds, settings, status), status);
 
 		const advanced = this.fold(folds, "advanced", "Advanced", "");
 		new Setting(advanced).setName("Recent activity").addButton((button) => button.setButtonText("Show").onClick(() => this.showLog()));
@@ -697,9 +693,11 @@ class RmObsidianSettingTab extends PluginSettingTab {
 			);
 	}
 
-	private drawRules(folds: HTMLElement, settings: SyncSettings, status: ServerStatus) {
+	/** File management: what happens when things disagree or go. Returns the group, for what is kept. */
+	private drawRules(folds: HTMLElement, settings: SyncSettings, status: ServerStatus): HTMLElement {
 		const permanent = settings.deletions.removal === "permanent" && settings.deletions.agreed;
-		const el = this.fold(folds, "rules", "Conflicts and removals", `${CONFLICT_WORDS[settings.conflicts.mode]} · ${permanent ? "Delete" : "Trash"}`);
+		const keeps = (this.plugin.switchAsked("keepHandwriting") ?? status.keepHandwriting) === true;
+		const el = this.fold(folds, "rules", "File management", `${CONFLICT_WORDS[settings.conflicts.mode]} · ${permanent ? "Delete" : "Trash"}`);
 		this.select(el, "Changed in both places", CONFLICT_MODES, settings.conflicts.mode, (s, value) => {
 			s.conflicts.mode = value;
 		});
@@ -719,7 +717,7 @@ class RmObsidianSettingTab extends PluginSettingTab {
 						.then(() => this.refresh());
 				}),
 			);
-			return;
+			return el;
 		}
 		removals.addButton((button) =>
 			button
@@ -729,7 +727,7 @@ class RmObsidianSettingTab extends PluginSettingTab {
 					new AgreeModal(
 						this.app,
 						"Delete for good?",
-						["Anything removed is deleted at once, on the reMarkable and in the vault, with no trash and no way back. Documents with your handwriting are still kept. Large removals still wait for your OK."],
+						["Anything removed is deleted at once, on the reMarkable and in the vault, with no trash and no way back. " + (keeps ? "Documents with your handwriting are still kept." : "Documents with your handwriting go too.") + " Large removals still wait for your OK."],
 						"I understand that removed notes and documents cannot be brought back.",
 						"Delete for good",
 						(agreed) => {
@@ -744,14 +742,26 @@ class RmObsidianSettingTab extends PluginSettingTab {
 					).open();
 				}),
 		);
+		return el;
 	}
 
-	private drawKept(folds: HTMLElement, status: ServerStatus) {
+	/** What is kept, at the end of File management. */
+	private drawKept(el: HTMLElement, status: ServerStatus) {
 		const trash = status.trash.length;
 		const inVault = status.trash.filter((t) => t.where === "vault").length;
 		const stopped = status.notSynced.length;
-		const el = this.fold(folds, "kept", "Kept", trash > 0 ? `${trash} in trash` : "");
-		if (status.server.startsWith("rmfakecloud")) this.word(new Setting(el).setName("Handwriting"), "ok", "To Archive");
+		// only a server that says how it stands takes the request
+		if (status.keepHandwriting !== null) {
+			const wanted = this.plugin.switchAsked("keepHandwriting");
+			new Setting(el)
+				.setName("Keep handwriting")
+				.setDesc("A removed note's notebook moves to Archive instead")
+				.addToggle((toggle) =>
+					toggle.setValue(wanted ?? status.keepHandwriting === true).onChange((on) => {
+						void this.plugin.askSwitch("keepHandwriting", on).then(() => this.refresh());
+					}),
+				);
+		}
 		const stoppedRow = new Setting(el).setName("No longer synced");
 		this.word(stoppedRow, "", String(stopped));
 		if (stopped > 0) stoppedRow.addButton((button) => button.setButtonText("Show").onClick(() => this.showStopped()));
