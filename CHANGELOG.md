@@ -14,6 +14,9 @@ is [rmfakecloud-rs](https://github.com/MaymiPR/rmfakecloud-rs), which syncs the 
 
 ### New
 
+- **Requests from two devices (Plugin):** with a server that takes them, each thing the plugin asks of the server is
+  a file of its own in `reMarkable/rmObsidian requests`, which the server deletes once done. Two devices that ask at
+  the same moment no longer lose one of the two. With an older server the plugin asks as before.
 - **The server is rmfakecloud-rs (Server):** the rmObsidian Server, a Docker image that ran beside the cloud
   replacement, is retired and its code is no longer in this repository. rmfakecloud-rs does all of its work itself:
   connect the vault under **Connections** in its web app, which also puts the menu entries on a linked reMarkable. The

@@ -8,6 +8,8 @@
 
 export const SETTINGS_PATH = "reMarkable/rmObsidian settings.json";
 export const STATUS_PATH = "reMarkable/rmObsidian status.json";
+/** One file per request, named for its id, for a server whose status says requestFiles. The server deletes it. */
+export const REQUESTS_DIR = "reMarkable/rmObsidian requests";
 
 export type TextSize = "small" | "medium" | "large";
 export type Choices = Record<string, boolean>;
@@ -22,6 +24,8 @@ export interface Request {
 	target?: string;
 	kind?: "note" | "notebook";
 	to?: "notebook" | "pdf";
+	/** When it was asked, in milliseconds: of two switches of one kind, the newer stands. */
+	at?: number;
 }
 
 export type ConflictMode = "ask" | "join" | "remarkable" | "obsidian";
@@ -88,6 +92,8 @@ export interface ServerStatus {
 	trash: TrashItem[];
 	notSynced: NotSynced[];
 	done: string[];
+	/** Whether the server takes each request as a file of its own in the requests folder. */
+	requestFiles: boolean;
 	trashDays: number;
 	conflicts: Conflict[];
 	asNotebook: string[];
@@ -182,17 +188,61 @@ export function parseSettings(text: string): SyncSettings | null {
 	}
 	if (Array.isArray(data.requests)) {
 		for (const item of data.requests as unknown[]) {
-			if (!isRecord(item) || typeof item.id !== "string") continue;
-			const { type, target, kind, to } = item;
-			if (type !== "allow" && type !== "resume" && type !== "emptyTrash" && type !== "switch" && type !== "archive") continue;
-			const request: Request = { id: item.id, type };
-			if (to === "notebook" || to === "pdf") request.to = to;
-			if (typeof target === "string") request.target = target;
-			if (kind === "note" || kind === "notebook") request.kind = kind;
-			out.requests.push(request);
+			const request = parseRequest(item);
+			if (request) out.requests.push(request);
 		}
 	}
 	return out;
+}
+
+const REQUEST_TYPES: readonly string[] = ["allow", "resume", "emptyTrash", "switch", "archive", "sync", "importFiles", "keepHandwriting"];
+
+function parseRequest(item: unknown): Request | null {
+	if (!isRecord(item) || typeof item.id !== "string") return null;
+	const { type, target, kind, to, at } = item;
+	if (typeof type !== "string" || !REQUEST_TYPES.includes(type)) return null;
+	const request: Request = { id: item.id, type: type as Request["type"] };
+	if (to === "notebook" || to === "pdf") request.to = to;
+	if (typeof target === "string") request.target = target;
+	if (kind === "note" || kind === "notebook") request.kind = kind;
+	if (typeof at === "number" && Number.isFinite(at)) request.at = at;
+	return request;
+}
+
+/** A new request's id: lower-case letters and digits, as a request file's name must be. */
+export function requestId(now: number, random: number): string {
+	return now.toString(36) + random.toString(36).slice(2, 8);
+}
+
+/** Where a request's file goes, or null when its id cannot name one. */
+export function requestPath(id: string): string | null {
+	return /^[a-z0-9]{1,32}$/.test(id) ? `${REQUESTS_DIR}/${id}.json` : null;
+}
+
+/** A request's file. */
+export function requestText(request: Request): string {
+	return JSON.stringify(request, null, "\t") + "\n";
+}
+
+/** The request in a file of the requests folder: only one named for the id it holds. */
+export function parseRequestFile(name: string, text: string): Request | null {
+	let data: unknown;
+	try {
+		data = JSON.parse(text);
+	} catch {
+		return null;
+	}
+	const request = parseRequest(data);
+	return request && requestPath(request.id) !== null && name === `${request.id}.json` ? request : null;
+}
+
+/** Of the requests not yet done, what the newest switch of this kind asks for, or null when there is none. */
+export function switchAsked(requests: Request[], type: "importFiles" | "keepHandwriting"): boolean | null {
+	let last: Request | null = null;
+	for (const r of requests) {
+		if (r.type === type && (last === null || (r.at ?? 0) >= (last.at ?? 0))) last = r;
+	}
+	return last ? last.target === "on" : null;
 }
 
 export function parseStatus(text: string): ServerStatus | null {
@@ -224,6 +274,7 @@ export function parseStatus(text: string): ServerStatus | null {
 		trash: parseTrash(data.trash),
 		notSynced: parseNotSynced(data.notSynced),
 		done: strings(data.done),
+		requestFiles: data.requestFiles === true,
 		trashDays: count(data.trashDays) || 30,
 		conflicts: parseConflicts(data.conflicts),
 		asNotebook: strings(data.asNotebook),
