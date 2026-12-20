@@ -81,6 +81,9 @@ is [rmfakecloud-rs](https://github.com/MaymiPR/rmfakecloud-rs), which syncs the 
 - **The vault's two files (Plugin):** `reMarkable/rmObsidian settings.json` and `reMarkable/rmObsidian status.json`,
   found whatever the case of their names, so a vault that still has the `rMObsidian` spelling keeps its settings. The
   server renames the files; the plugin makes a new settings file only when no spelling of it is there.
+  This version of the plugin is needed with rmfakecloud-rs as built from 19 December 2026 on, which writes the new
+  spelling: an older plugin looks for the old names only and shows "Waiting for the server" or "No recent report from
+  the server". Update the plugin with BRAT, or remove it there and add it again.
 
 ### Known issues
 
