@@ -492,7 +492,6 @@ const CONFLICT_MODES: Record<ConflictMode, string> = {
 	remarkable: "Join, the reMarkable wins",
 	obsidian: "Join, the vault wins",
 };
-const CONFLICT_WORDS: Record<ConflictMode, string> = { ask: "Ask", join: "Join", remarkable: "reMarkable wins", obsidian: "Vault wins" };
 const REMOVALS: Record<"trash" | "permanent", string> = { trash: "To Trash", permanent: "Delete for good" };
 const COPY_DELETED: Record<CopyDeleted, string> = { keep: "Keep the original, stop syncing", restore: "Restore the copy", delete: "Delete the original too" };
 
@@ -613,7 +612,7 @@ class RmObsidianSettingTab extends PluginSettingTab {
 
 		const folds = el;
 
-		const notes = this.fold(folds, "notes", "reMarkable", TEXT_SIZES[settings.pdf.textSize]);
+		const notes = this.fold(folds, "notes", "reMarkable notes");
 		this.select(notes, "Text size", TEXT_SIZES, settings.pdf.textSize, (s, value) => {
 			s.pdf.textSize = value;
 		});
@@ -621,8 +620,7 @@ class RmObsidianSettingTab extends PluginSettingTab {
 			s.ink.bringBack = on;
 		});
 
-		const on = [settings.notebooks.writeBack, settings.notebooks.pageImages, settings.display.remarkableNumbers].filter(Boolean).length;
-		const notebooks = this.fold(folds, "notebooks", "Obsidian Vault", `${on} on`);
+		const notebooks = this.fold(folds, "notebooks", "Obsidian notes");
 		this.toggle(notebooks, "Vault edits change the reMarkable", settings.notebooks.writeBack, (s, value) => {
 			s.notebooks.writeBack = value;
 		});
@@ -641,7 +639,7 @@ class RmObsidianSettingTab extends PluginSettingTab {
 
 		this.drawKept(this.drawRules(folds, settings, status), status);
 
-		const advanced = this.fold(folds, "advanced", "Advanced", "");
+		const advanced = this.fold(folds, "advanced", "Advanced");
 		new Setting(advanced).setName("Recent activity").addButton((button) => button.setButtonText("Show").onClick(() => this.showLog()));
 	}
 
@@ -699,7 +697,7 @@ class RmObsidianSettingTab extends PluginSettingTab {
 	private drawRules(folds: HTMLElement, settings: SyncSettings, status: ServerStatus): HTMLElement {
 		const permanent = settings.deletions.removal === "permanent" && settings.deletions.agreed;
 		const keeps = (this.plugin.switchAsked("keepHandwriting") ?? status.keepHandwriting) === true;
-		const el = this.fold(folds, "rules", "File management", `${CONFLICT_WORDS[settings.conflicts.mode]} · ${permanent ? "Delete" : "Trash"}`);
+		const el = this.fold(folds, "rules", "File management");
 		this.select(el, "Changed in both places", CONFLICT_MODES, settings.conflicts.mode, (s, value) => {
 			s.conflicts.mode = value;
 		});
@@ -851,13 +849,10 @@ class RmObsidianSettingTab extends PluginSettingTab {
 	}
 
 	/**
-	 * A group that opens in place: its heading is its name and one word for what is inside, and
+	 * A group that opens in place: its heading is its name and nothing else, and
 	 * the arrow at its end, or the heading itself, opens and closes it.
 	 */
-	private fold(el: HTMLElement, id: FoldId, name: string, word: string): HTMLElement {
-		const heading = createFragment();
-		heading.createSpan({ text: name });
-		if (word !== "") heading.createSpan({ cls: "rmobsidian-state rmobsidian-fold-word", text: word });
+	private fold(el: HTMLElement, id: FoldId, name: string): HTMLElement {
 		let arrow: ExtraButtonComponent | null = null;
 		const arrowEl = (): EventTarget => arrow?.extraSettingsEl ?? el;
 		const show = () => {
@@ -871,7 +866,7 @@ class RmObsidianSettingTab extends PluginSettingTab {
 			else this.folds.add(id);
 			show();
 		};
-		const list = this.group(el, heading, (button) => {
+		const list = this.group(el, name, (button) => {
 			arrow = button.onClick(flip);
 		});
 		const head = list.parentElement?.querySelector(":scope > .setting-item-heading");
