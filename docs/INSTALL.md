@@ -12,7 +12,7 @@ with. It keeps the vault and the reMarkable in step itself; nothing else runs be
 | | Needed | Where it is described |
 |---|---|---|
 | A server | rmfakecloud-rs, running and reachable by the reMarkable over HTTPS | [its install guide](https://github.com/MaymiPR/rmfakecloud-rs/blob/main/docs/INSTALL.md) |
-| A reMarkable | A reMarkable in developer mode that syncs with that server, with xovi and its qt-resource-rebuilder extension | [xovi extensions](https://github.com/asivery/rm-xovi-extensions) |
+| A reMarkable | A reMarkable in developer mode that syncs with that server and is linked to it, with xovi and its qt-resource-rebuilder extension | [xovi extensions](https://github.com/asivery/rm-xovi-extensions) |
 | A vault | An Obsidian vault synced with Self-hosted LiveSync to a CouchDB the server can reach | [Self-hosted LiveSync](https://github.com/vrtmrz/obsidian-livesync) |
 
 The reMarkable part is written for reMarkable software 3.29. The README's compatibility table lists what has run on
@@ -52,40 +52,20 @@ under **More** are one file, `rmobsidian-3.29.qmd`, with a settings file that ho
 token. They work together with the server's own Home cloud patch, which rmfakecloud-rs installs on the reMarkable
 when the tablet is linked and which holds **Archive to server**; without it they say **Install the cloud patches**.
 
-A tablet linked to the server needs no commands: the entries are an extra that the tablet's **Tools** installs,
-updates and repairs, with both files and a new token, and the Obsidian page's fold **Menu entries on the tablet**
-says how they are. Without the link:
+They reach a tablet that is linked to the server, in one way: on the Obsidian page, the row **rmObsidian
+patches**, above **Pause everything**, gives their version, their state in a word and one button. The tablet's
+**Tools** has the same row.
 
-1. On the Obsidian page, open **Menu entries on the tablet** and choose **Download the files**. `config.qml` and
-   `rmobsidian-3.29.qmd`, at the commit the server is made for, land in the downloads folder. The token in
-   `config.qml` is made for the menu only; making a new file stops the old one. The same file is also in this
-   repository's [releases](https://github.com/MaymiPR/rmObsidian/releases), under **Assets**.
-2. Open a terminal in the folder the files are in.
-3. Give the page the reMarkable's address (`10.11.99.1` over the USB cable) and copy the commands it shows. They run
-   in a terminal on this computer and ask for the reMarkable's SSH password, which the reMarkable shows under
-   **Settings**, **Help**, **About**, **Copyrights and licenses**:
+1. Link the tablet to the server, as the server's guide to
+   [the tablet link](https://github.com/MaymiPR/rmfakecloud-rs/blob/main/docs/remarkable/tablet-link.md) describes.
+2. On the Obsidian page, choose **Install** in the row **rmObsidian patches**. The server puts both files on the
+   tablet, with a token made for the menu only, and restarts the tablet's interface once. It asks first.
 
-   ```sh
-   ssh root@10.11.99.1 "mkdir -p /home/root/.config/rmobsidian /home/root/xovi/exthome/qt-resource-rebuilder"
-   scp config.qml rmobsidian-3.29.qmd root@10.11.99.1:/tmp/
-   ssh root@10.11.99.1 "cd /tmp && mv config.qml /home/root/.config/rmobsidian/ && chmod 600 /home/root/.config/rmobsidian/config.qml && mv rmobsidian-3.29.qmd /home/root/xovi/exthome/qt-resource-rebuilder/"
-   ```
-
-   - [`ssh`](https://man.openbsd.org/ssh) runs a command on the reMarkable: the first makes the two folders, the
-     last moves the files into them and makes `config.qml` readable by the reMarkable's own user only
-     ([`chmod 600`](https://www.gnu.org/software/coreutils/manual/html_node/chmod-invocation.html)), since it holds
-     the token.
-   - [`scp`](https://man.openbsd.org/scp) copies the two files to the reMarkable.
-
-4. Restart the mods the way you start them, and rebuild the hashtable when the tool that manages them offers it.
-
-Without the page, `config.qml` can be written by hand from
-[`remarkable/config.example.qml`](../remarkable/config.example.qml). One of its lines is optional: `vaultAddress`,
-the address the server takes mail for the vault at, brings the two **Send to vault** entries.
+**Update** brings a newer file, and **Repair** writes the token again when the entries answer that the server
+refused it.
 
 **Check:** hold a document inside `Obsidian/` in the reMarkable's file list and open **More**: below a divider it
-shows **Convert to notebook**. Tap it; after the next sync the document is a notebook holding the note's text, and the
-fold **Menu entries on the tablet** says when the reMarkable last asked.
+shows **Convert to notebook**. Tap it; after the next sync the document is a notebook holding the note's text.
 
 ## Step 4 `[computer]` The plugin (optional)
 
@@ -121,7 +101,7 @@ Earlier versions of rmObsidian had a server of their own, a Docker image beside 
 server's Obsidian guide describes
 [the move](https://github.com/MaymiPR/rmfakecloud-rs/blob/main/docs/usage/obsidian.md#moving-from-the-rmobsidian-server):
 stop the rmObsidian Server, connect the vault, and bring over its `state.json` once, so nothing is brought in or
-sent twice. The plugin and the `.qmd` file stay; the reMarkable needs a `config.qml` made by Step 3.
+sent twice. The plugin and the `.qmd` file stay; the reMarkable gets its `config.qml` with Step 3.
 
 ## When a check fails
 
@@ -130,8 +110,8 @@ sent twice. The plugin and the `.qmd` file stay; the reMarkable needs a `config.
 | The vault does not connect | The message under the form: a database LiveSync has not set up yet, a wrong passphrase, or an address the server cannot reach |
 | The plugin says "Waiting for the server" | The Obsidian page of the server's web app: its status and **Recent activity**. LiveSync has to run on this device to bring the server's status file here |
 | Nothing arrives in the vault or on the reMarkable | No folder is chosen (Step 2), or **Pause everything** is on |
-| **Convert to notebook** is missing | The `.qmd` file is not in the folder of Step 3, the mods were not restarted, or the reMarkable's software is not the version the file is named for |
-| An entry answers "The server refused the token" | A newer `config.qml` was made since: put the newest one on the reMarkable (Step 3) |
+| **Convert to notebook** is missing | The row **rmObsidian patches** does not read **Installed** (Step 3), or the reMarkable's software is not the version the file is named for |
+| An entry answers "The server refused the token" | The token on the reMarkable is no longer the server's: **Repair** in the row **rmObsidian patches** (Step 3) |
 | An entry answers "Cannot reach the server" | The address in `config.qml`: from any machine, [`curl`](https://curl.se/docs/manpage.html) `https://cloud.example.com/obsidian/api/health` (with your server's address) answers `{"ok":true}` |
 | An entry answers "Let it sync, then try again" | The server has not seen the document yet: wait for the reMarkable's next sync |
 | Removals "wait for approval" | More than five things disappeared at once. The Obsidian page and the plugin list them: approve, or find out why they are gone |

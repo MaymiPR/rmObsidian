@@ -21,7 +21,7 @@ together with the server's own Home cloud patch, which rmfakecloud-rs installs o
 **Archive to server**. Without that patch the entries say **Install the cloud patches**.
 
 It reads the server's address and a token from `/home/root/.config/rmobsidian/config.qml`. The server makes that
-file. The token is made for the menu only, and making a new file stops the old one.
+file when it installs the entries. The token is made for the menu only, and a new one stops the old one.
 
 ### Send to vault
 
