@@ -16,7 +16,7 @@ is [rmfakecloud-rs](https://github.com/MaymiPR/rmfakecloud-rs), which syncs the 
 
 - **The server is rmfakecloud-rs (Server):** the rmObsidian Server, a Docker image that ran beside the cloud
   replacement, is retired and its code is no longer in this repository. rmfakecloud-rs does all of its work itself:
-  connect the vault under **Integrations** in its web app, which also makes `config.qml` for the reMarkable. The
+  connect the vault under **Connections** in its web app, which also puts the menu entries on a linked reMarkable. The
   entries below marked Server describe what it does. To move, stop the rmObsidian Server and bring its `state.json`
   over once, as [docs/INSTALL.md](docs/INSTALL.md) describes; the image `ghcr.io/maymipr/rmobsidian` gets no new
   versions.
@@ -86,10 +86,14 @@ is [rmfakecloud-rs](https://github.com/MaymiPR/rmfakecloud-rs), which syncs the 
 - **Phones (Plugin):** on a phone a row's buttons and choices sit under its name, buttons and boxes are 44 px
   high, the folder window's rows are 44 px high, and the compare window shows one version at a time, chosen by its
   two heads. The compare window's reMarkable column has its colour again.
-- **Sync now, Import files, Keep handwriting (Plugin):** with rmfakecloud-rs from the version that reports it,
+- **Sync now, Import files, Keep handwriting (Plugin):** with rmfakecloud-rs as built from 20 December 2026 on,
   **Sync now** asks the server for a sync, **Vault under Import files** lists the vault on the reMarkable or takes
   it off, and **Keep handwriting**, under File management, moves a removed note's notebook to Archive instead of
   the trash. An older server shows none of the three. **Recent activity** has **Copy all**.
+- **Installing the menu entries (reMarkable menu):** the README and [docs/INSTALL.md](docs/INSTALL.md) describe the
+  one way the entries reach a tablet: the server's row **rmObsidian patches**, with **Install**, **Update** and
+  **Repair**, on a tablet linked to the server. The steps by hand are gone, as the server no longer offers the
+  files to download.
 - **The vault's two files (Plugin):** `reMarkable/rmObsidian settings.json` and `reMarkable/rmObsidian status.json`,
   found whatever the case of their names, so a vault that still has the `rMObsidian` spelling keeps its settings. The
   server renames the files; the plugin makes a new settings file only when no spelling of it is there.
