@@ -49,19 +49,6 @@
 	cursor: pointer;
 }
 
-/* the one word for what a closed group holds, after its name and lighter than it */
-.rmobsidian-fold-word {
-	margin-inline-start: var(--size-4-3);
-	font-size: var(--font-ui-small);
-	font-weight: var(--font-normal);
-	text-transform: none;
-	letter-spacing: normal;
-}
-
-.rmobsidian-fold-word::before {
-	display: none;
-}
-
 /* everything pressed in the plugin's own windows is 44 px high on a phone */
 @media (max-width: 600px) {
 	.rmobsidian-folder-modal button:not(.clickable-icon),
