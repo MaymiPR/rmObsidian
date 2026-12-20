@@ -62,7 +62,10 @@ export class ListModal extends Modal {
 	}
 }
 
-/** A warning that has to be agreed to before something lasting is switched on. */
+/**
+ * A question before something is done. With `promise`, a tick the main button waits for: for what
+ * cannot be undone. Without, a plain question: for what can.
+ */
 export class AgreeModal extends Modal {
 	private agreed = false;
 
@@ -70,7 +73,7 @@ export class AgreeModal extends Modal {
 		app: App,
 		private heading: string,
 		private warning: string[],
-		private promise: string,
+		private promise: string | null,
 		private confirm: string,
 		private done: (agreed: boolean) => void,
 	) {
@@ -81,11 +84,13 @@ export class AgreeModal extends Modal {
 		this.titleEl.setText(this.heading);
 		const el = this.contentEl;
 		for (const text of this.warning) el.createEl("p", { text });
-		const label = el.createEl("label", { cls: "rmobsidian-agree" });
-		const box = label.createEl("input", { type: "checkbox" });
-		label.createSpan({ text: this.promise });
 		let go: { setDisabled: (off: boolean) => unknown } | null = null;
-		box.addEventListener("change", () => go?.setDisabled(!box.checked));
+		if (this.promise !== null) {
+			const label = el.createEl("label", { cls: "rmobsidian-agree" });
+			const box = label.createEl("input", { type: "checkbox" });
+			label.createSpan({ text: this.promise });
+			box.addEventListener("change", () => go?.setDisabled(!box.checked));
+		}
 		new Setting(el.createDiv({ cls: "rmobsidian-modal-foot" }))
 			.addButton((button) => button.setButtonText("Cancel").onClick(() => this.close()))
 			.addButton((button) => {
@@ -93,7 +98,7 @@ export class AgreeModal extends Modal {
 				button
 					.setButtonText(this.confirm)
 					.setClass("mod-warning")
-					.setDisabled(true)
+					.setDisabled(this.promise !== null)
 					.onClick(() => {
 						this.agreed = true;
 						this.close();

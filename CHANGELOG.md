@@ -79,10 +79,13 @@ is [rmfakecloud-rs](https://github.com/MaymiPR/rmfakecloud-rs), which syncs the 
 ### Improved
 
 - **Settings on one page (Plugin):** the settings screen is laid out as the server's Obsidian page, with its names,
-  order and grouping: **Sync** with one state word (Works, Paused, Syncing, Waiting for you, Failed, No report) and
+  order and grouping: **Sync** with one state word (Connected, Paused, Syncing, Needs you, Failed, No report) and
   **Pause everything**; **Needs you**; **Folders**; then **Settings** as rows that open in place: reMarkable,
   Obsidian Vault, File management and Advanced. The two inner pages are
   gone. What needs the server itself stays on its page.
+- **When a note is removed (Plugin):** a choice, **To Trash** or **Delete for good**, in place of a red button. Only
+  switching to **Delete for good** asks, with a tick, and says first what happens to handwriting. **Allow** for
+  removals that wait asks without a tick, since they go to the trash.
 - **Phones (Plugin):** on a phone a row's buttons and choices sit under its name, buttons and boxes are 44 px
   high, the folder window's rows are 44 px high, and the compare window shows one version at a time, chosen by its
   two heads. The compare window's reMarkable column has its colour again.
