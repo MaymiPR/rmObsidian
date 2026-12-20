@@ -302,7 +302,7 @@ export default class RmObsidianPlugin extends Plugin {
 
 	async archiveNote(file: TFile) {
 		await this.request({ type: "archive", target: file.path });
-		new Notice("Asked for. At the server's next pass the reMarkable copy goes to rmfakecloud's Archive, where Restore brings it back. The note stays here and no longer syncs.");
+		new Notice("Asked for. At the server's next pass the reMarkable copy goes to Archive on rmfakecloud-rs, where Restore brings it back. The note stays here and no longer syncs.");
 	}
 
 	private switchCommand(checking: boolean, to: "notebook" | "pdf"): boolean {
@@ -491,7 +491,8 @@ const CONFLICT_MODES: Record<ConflictMode, string> = {
 	obsidian: "Join, the vault wins",
 };
 const CONFLICT_WORDS: Record<ConflictMode, string> = { ask: "Ask", join: "Join", remarkable: "reMarkable wins", obsidian: "Vault wins" };
-const COPY_DELETED: Record<CopyDeleted, string> = { keep: "Keep the original, stop syncing", restore: "Bring the copy back", delete: "Delete the original too" };
+const REMOVALS: Record<"trash" | "permanent", string> = { trash: "To Trash", permanent: "Delete for good" };
+const COPY_DELETED: Record<CopyDeleted, string> = { keep: "Keep the original, stop syncing", restore: "Restore the copy", delete: "Delete the original too" };
 
 /**
  * The settings screen: the server's Obsidian page, as far as a vault can do what it does. The same
@@ -561,8 +562,8 @@ class RmObsidianSettingTab extends PluginSettingTab {
 		if (!status.ok) return ["warn", "Failed"];
 		if (this.plugin.asked("sync")) return ["busy", "Syncing"];
 		if (status.paused) return ["", "Paused"];
-		if (status.waiting || this.plugin.openConflicts().length > 0) return ["warn", "Waiting for you"];
-		return ["ok", "Works"];
+		if (status.waiting || this.plugin.openConflicts().length > 0) return ["warn", "Needs you"];
+		return ["ok", "Connected"];
 	}
 
 	private drawBody(el: HTMLElement) {
@@ -683,7 +684,8 @@ class RmObsidianSettingTab extends PluginSettingTab {
 							this.app,
 							`Allow ${plural(waiting.count, "removal")}?`,
 							["Many notes left at once, which can mean a fault, such as the reMarkable being signed out. They are removed at the next sync, into the trash unless removing deletes for good."],
-							"I removed these myself.",
+							// they go to the trash, which can be undone: a plain question, as on the server's page
+							null,
 							"Allow these removals",
 							(agreed) => {
 								if (agreed) void this.plugin.request({ type: "allow", target: waiting.id }).then(() => this.refresh());
@@ -704,34 +706,32 @@ class RmObsidianSettingTab extends PluginSettingTab {
 		this.select(el, "Synced copy deleted", COPY_DELETED, settings.deletions.copyDeleted, (s, value) => {
 			s.deletions.copyDeleted = value;
 		});
-		const removals = new Setting(el).setName("Removals");
-		this.word(removals, "", permanent ? "Delete for good" : `Trash, ${status.trashDays} days`);
-		if (permanent) {
-			removals.addButton((button) =>
-				button.setButtonText("Use the trash").onClick(() => {
-					void this.plugin
-						.update((s) => {
-							s.deletions.removal = "trash";
-							s.deletions.agreed = false;
-						})
-						.then(() => this.refresh());
-				}),
-			);
-			return el;
-		}
-		removals.addButton((button) =>
-			button
-				.setButtonText("Delete for good")
-				.setClass("mod-warning")
-				.onClick(() => {
+		// a choice, not a button: only Delete for good asks, since only it cannot be undone
+		new Setting(el).setName("When a note is removed").addDropdown((dropdown) =>
+			dropdown
+				.addOptions(REMOVALS)
+				.setValue(permanent ? "permanent" : "trash")
+				.onChange((picked) => {
+					if (picked !== "permanent") {
+						void this.plugin
+							.update((s) => {
+								s.deletions.removal = "trash";
+								s.deletions.agreed = false;
+							})
+							.then(() => this.refresh());
+						return;
+					}
 					new AgreeModal(
 						this.app,
 						"Delete for good?",
-						["Anything removed is deleted at once, on the reMarkable and in the vault, with no trash and no way back. " + (keeps ? "Documents with your handwriting are still kept." : "Documents with your handwriting go too.") + " Large removals still wait for your OK."],
-						"I understand that removed notes and documents cannot be brought back.",
+						[(keeps ? "" : "A removed note's notebook, with your handwriting, is deleted too. ") + "Anything removed is deleted at once, on the reMarkable and in the vault, with no trash and no way back. Large removals still wait for your OK."],
+						"I understand that removed notes and documents cannot be restored.",
 						"Delete for good",
 						(agreed) => {
-							if (!agreed) return;
+							if (!agreed) {
+								dropdown.setValue("trash");
+								return;
+							}
 							void this.plugin
 								.update((s) => {
 									s.deletions.removal = "permanent";
@@ -755,7 +755,6 @@ class RmObsidianSettingTab extends PluginSettingTab {
 			const wanted = this.plugin.switchAsked("keepHandwriting");
 			new Setting(el)
 				.setName("Keep handwriting")
-				.setDesc("A removed note's notebook moves to Archive instead")
 				.addToggle((toggle) =>
 					toggle.setValue(wanted ?? status.keepHandwriting === true).onChange((on) => {
 						void this.plugin.askSwitch("keepHandwriting", on).then(() => this.refresh());
@@ -777,9 +776,9 @@ class RmObsidianSettingTab extends PluginSettingTab {
 						new AgreeModal(
 							this.app,
 							"Empty the trash?",
-							[`The ${inVault === 1 ? "item" : `${inVault} items`} in the vault's trash are deleted for good.`],
-							"I understand that they cannot be brought back.",
-							"Empty the trash",
+							[`The ${inVault === 1 ? "item" : `${inVault} items`} in the vault's trash are deleted forever.`],
+							"I understand that they cannot be restored.",
+							"Empty",
 							(agreed) => {
 								if (agreed) void this.plugin.request({ type: "emptyTrash" }).then(() => this.refresh());
 							},
