@@ -78,15 +78,17 @@ is [rmfakecloud-rs](https://github.com/MaymiPR/rmfakecloud-rs), which syncs the 
 
 ### Improved
 
-- **Settings on one page (Plugin):** the settings screen is one page in the manner of the server's Obsidian page:
-  the state on top with one word (Works, Paused, Syncing, Silent, Failed), what needs an answer under **Needs you**,
-  and rows that open in place, each a name and one state word in the server's names. The two inner pages are gone.
-- **Phones (Plugin):** on a phone a row's choice sits under its name at full width, buttons and boxes are 44 px
+- **Settings on one page (Plugin):** the settings screen is laid out as the server's Obsidian page, with its names,
+  order and grouping: **Sync** with one state word (Works, Paused, Syncing, Waiting for you, Failed, No report) and
+  **Pause everything**; **Needs you**; **Folders**; then **Settings** as rows that open in place: Notes on the
+  reMarkable, Notebooks in the vault, Menu entries, Conflicts and removals, Kept, Advanced. The two inner pages are
+  gone. What needs the server itself stays on its page.
+- **Phones (Plugin):** on a phone a row's buttons and choices sit under its name, buttons and boxes are 44 px
   high, the folder window's rows are 44 px high, and the compare window shows one version at a time, chosen by its
   two heads. The compare window's reMarkable column has its colour again.
 - **Sync now, Import files, menu entries (Plugin):** with rmfakecloud-rs from the version that reports it, **Sync
   now** asks the server for a sync, **Vault under Import files** lists the vault on the reMarkable or takes it off,
-  **Menu entries** shows when the reMarkable's entries were last used, and **Recent activity** has **Copy**. An
+  **Menu entries** shows when the reMarkable's entries last asked, and **Recent activity** has **Copy all**. An
   older server shows none of the three.
 - **The vault's two files (Plugin):** `reMarkable/rmObsidian settings.json` and `reMarkable/rmObsidian status.json`,
   found whatever the case of their names, so a vault that still has the `rMObsidian` spelling keeps its settings. The

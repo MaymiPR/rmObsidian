@@ -475,23 +475,34 @@ export default class RmObsidianPlugin extends Plugin {
 	}
 }
 
-type FoldId = "folders" | "notes" | "notebooks" | "conflicts" | "kept" | "menu" | "log";
-type Mood = "ok" | "warn" | "off";
+type FoldId = "notes" | "notebooks" | "menu" | "rules" | "kept" | "advanced";
+type Mood = "ok" | "warn" | "busy" | "";
 
 const plural = (count: number, one: string) => (count === 1 ? `1 ${one}` : `${count} ${one}s`);
-const onOff = (on: boolean) => (on ? "On" : "Off");
+const when = (seconds: number) => ago(new Date(seconds * 1000).toISOString(), Date.now());
+const TEXT_SIZES: Record<TextSize, string> = { small: "Small", medium: "Medium", large: "Large" };
+const CONFLICT_MODES: Record<ConflictMode, string> = {
+	ask: "Always ask me",
+	join: "Join, ask about the rest",
+	remarkable: "Join, the reMarkable wins",
+	obsidian: "Join, the vault wins",
+};
+const CONFLICT_WORDS: Record<ConflictMode, string> = { ask: "Ask", join: "Join", remarkable: "reMarkable wins", obsidian: "Vault wins" };
+const COPY_DELETED: Record<CopyDeleted, string> = { keep: "Keep the original, stop syncing", restore: "Bring the copy back", delete: "Delete the original too" };
 
 /**
- * The settings screen: one page. The state on top, what needs an answer, then rows that open in
- * place. A row is a name and one state word, in the names the server's Obsidian page uses.
+ * The settings screen: the server's Obsidian page, as far as a vault can do what it does. The same
+ * names, order and grouping: the sync's state, what needs an answer, the folders, then the settings
+ * as rows that open in place. What needs the server itself (the tablet's patches, config.qml, the
+ * database, the heartbeat address, disconnecting) stays on the server's page.
  */
 class RmObsidianSettingTab extends PluginSettingTab {
 	private open = false;
-	private headEl: HTMLElement | null = null;
 	private bodyEl: HTMLElement | null = null;
+	private lineEl: HTMLElement | null = null;
 	private drawnFor = "";
-	/** The rows that are open: they stay so while the screen is redrawn. */
-	private folds = new Set<FoldId>(["folders"]);
+	/** The settings rows that are open: they stay so while the screen is redrawn. */
+	private folds = new Set<FoldId>();
 
 	constructor(
 		app: App,
@@ -504,7 +515,6 @@ class RmObsidianSettingTab extends PluginSettingTab {
 		this.open = true;
 		this.containerEl.empty();
 		this.containerEl.addClass("rmobsidian-settings");
-		this.headEl = this.containerEl.createDiv({ cls: "rmobsidian-head" });
 		this.bodyEl = this.containerEl.createDiv();
 		this.drawnFor = "";
 		this.refresh();
@@ -514,103 +524,93 @@ class RmObsidianSettingTab extends PluginSettingTab {
 		this.open = false;
 	}
 
-	/** Redraw what changed: the state always, the rest only when its contents differ. */
+	/** Redraw when something shown changed; otherwise only the time of the last sync. */
 	refresh() {
-		if (!this.open || !this.headEl || !this.bodyEl) return;
-		this.drawHead(this.headEl);
+		if (!this.open || !this.bodyEl) return;
 		const { settings, status, ready } = this.plugin;
 		const conflicts = this.plugin.openConflicts().map((c) => c.id);
-		const key = JSON.stringify([ready, settings, status ? { ...status, time: "" } : null, conflicts]);
-		if (key === this.drawnFor) return;
+		const silent = status ? Date.now() - Date.parse(status.time) > SILENT_AFTER_MS : false;
+		const key = JSON.stringify([ready, settings, status ? { ...status, time: "" } : null, conflicts, silent]);
+		if (key === this.drawnFor) {
+			this.lineEl?.setText(this.syncLine());
+			return;
+		}
 		this.drawnFor = key;
 		const top = this.containerEl.scrollTop;
 		this.drawBody(this.bodyEl);
 		this.containerEl.scrollTop = top;
 	}
 
-	private drawHead(el: HTMLElement) {
-		el.empty();
+	private syncLine(): string {
 		const { status, ready } = this.plugin;
-		setIcon(el.createSpan({ cls: "rmobsidian-head-icon" }), ICON);
-		const words = el.createDiv({ cls: "rmobsidian-head-words" });
-		words.createDiv({ cls: "rmobsidian-head-title", text: "rmObsidian" });
-		const word = (text: string, mood: Mood) => el.createSpan({ cls: `rmobsidian-state is-${mood}`, text });
-		if (!status || !ready) {
-			words.createDiv({
-				cls: "rmobsidian-line",
-				text: status ? "The settings from another device are not here yet" : "No report from the server in this vault yet",
-			});
-			word("Waiting", "off");
-			return;
-		}
-		const now = Date.now();
+		if (!status) return "No report from the server in this vault yet";
+		if (!ready) return "The settings from another device are not here yet";
 		const { notebooks, notes, asNotebook } = status.counts;
-		const parts = [`${status.ok ? "Synced" : "Report"} ${ago(status.time, now)}`, plural(notes, "note"), plural(notebooks, "notebook")];
-		if (asNotebook > 0) parts.push(`${asNotebook} as a notebook`);
-		if (status.server) parts.push(status.server);
-		words.createDiv({ cls: "rmobsidian-line", text: parts.join(" · ") });
-		if (now - Date.parse(status.time) > SILENT_AFTER_MS) word("Silent", "warn");
-		else if (!status.ok) word("Failed", "warn");
-		else if (status.paused) word("Paused", "off");
-		else if (this.plugin.asked("sync")) word("Syncing", "ok");
-		else word("Works", "ok");
+		const parts = [this.plugin.asked("sync") ? "Syncing now" : `Synced ${ago(status.time, Date.now())}`, plural(notes, "note"), plural(notebooks, "notebook")];
+		if (asNotebook > 0) parts.push(`${asNotebook} open as a notebook`);
+		return parts.join(" · ");
+	}
+
+	private syncWord(): [Mood, string] {
+		const { status, ready } = this.plugin;
+		if (!status || !ready) return ["busy", "Starting"];
+		if (Date.now() - Date.parse(status.time) > SILENT_AFTER_MS) return ["warn", "No report"];
+		if (!status.ok) return ["warn", "Failed"];
+		if (this.plugin.asked("sync")) return ["busy", "Syncing"];
+		if (status.paused) return ["", "Paused"];
+		if (status.waiting || this.plugin.openConflicts().length > 0) return ["warn", "Waiting for you"];
+		return ["ok", "Works"];
 	}
 
 	private drawBody(el: HTMLElement) {
 		el.empty();
 		const { settings, status, ready } = this.plugin;
-		if (!ready || !status) return;
 		// what only a server that reports it can be asked for
-		const asks = status.importFiles !== null;
+		const asks = ready && status !== null && status.importFiles !== null;
 
-		const first = el.createDiv({ cls: "rmobsidian-group" });
+		const now = this.group(el);
+		const sync = new Setting(now).setName("Sync").setDesc(this.syncLine());
+		sync.settingEl.addClass("rmobsidian-sync");
+		const icon = createSpan({ cls: "rmobsidian-icon" });
+		setIcon(icon, ICON);
+		sync.settingEl.prepend(icon);
+		this.lineEl = sync.descEl;
+		this.word(sync, ...this.syncWord());
 		if (asks) {
-			const asked = this.plugin.asked("sync");
-			new Setting(first)
-				.setName("Sync")
-				.setDesc(asked ? "Asked" : "")
-				.addButton((button) =>
-					button
-						.setButtonText("Sync now")
-						.setDisabled(asked || settings.paused)
-						.onClick(() => void this.plugin.request({ type: "sync" }).then(() => this.refresh())),
-				);
+			sync.addButton((button) =>
+				button
+					.setButtonText("Sync now")
+					.setDisabled(this.plugin.asked("sync") || settings.paused)
+					.onClick(() => void this.plugin.request({ type: "sync" }).then(() => this.refresh())),
+			);
 		}
-		this.toggle(first, "Pause everything", settings.paused, (s, on) => {
+		if (!ready || !status) return;
+		this.toggle(now, "Pause everything", settings.paused, (s, on) => {
 			s.paused = on;
 		});
 
 		this.drawNeeds(el, status);
 
-		const folds = el.createDiv({ cls: "rmobsidian-folds" });
-		const count = (kind: FolderKind, folders: string[]) => ["", ...folders].filter((path) => isOn(settings[kind], path)).length;
-		const folders = this.fold(folds, "folders", "Folders", `Send ${count("send", status.vaultFolders)} · Bring ${count("import", status.remarkableFolders)}`);
+		this.section(el, "Folders");
+		const folders = this.group(el);
 		this.folderRow(folders, "send", "Send to the reMarkable", status.vaultFolders);
 		this.folderRow(folders, "import", "Bring into the vault", status.remarkableFolders);
 		if (status.importFiles !== null) {
 			const wanted = this.plugin.importFilesAsked();
-			new Setting(folders)
-				.setName("Vault under Import files")
-				.setDesc(wanted === null ? onOff(status.importFiles) : "Asked")
-				.addToggle((toggle) =>
-					toggle.setValue(wanted ?? status.importFiles === true).onChange((on) => {
-						void this.plugin.askImportFiles(on).then(() => this.refresh());
-					}),
-				);
+			new Setting(folders).setName("Vault under Import files").addToggle((toggle) =>
+				toggle.setValue(wanted ?? status.importFiles === true).onChange((on) => {
+					void this.plugin.askImportFiles(on).then(() => this.refresh());
+				}),
+			);
 		}
 
-		const sizes: Record<TextSize, string> = { small: "Small", medium: "Medium", large: "Large" };
-		const notes = this.fold(folds, "notes", "Notes on the reMarkable", sizes[settings.pdf.textSize]);
-		new Setting(notes).setName("Text size").addDropdown((dropdown) =>
-			dropdown
-				.addOptions(sizes)
-				.setValue(settings.pdf.textSize)
-				.onChange((value) => {
-					void this.plugin.update((s) => {
-						s.pdf.textSize = value as TextSize;
-					});
-				}),
-		);
+		this.section(el, "Settings");
+		const folds = el.createDiv({ cls: "rmobsidian-folds" });
+
+		const notes = this.fold(folds, "notes", "Notes on the reMarkable", TEXT_SIZES[settings.pdf.textSize]);
+		this.select(notes, "Text size", TEXT_SIZES, settings.pdf.textSize, (s, value) => {
+			s.pdf.textSize = value;
+		});
 		this.toggle(notes, "Bring handwriting back", settings.ink.bringBack, (s, on) => {
 			s.ink.bringBack = on;
 		});
@@ -633,27 +633,17 @@ class RmObsidianSettingTab extends PluginSettingTab {
 			() => this.plugin.redrawReading(),
 		);
 
-		this.drawConflictsAndRemovals(folds, settings, status);
+		if (asks) {
+			const menu = this.fold(folds, "menu", "Menu entries", status.menu ? "Works" : "", status.menu ? "ok" : "");
+			if (status.menu) new Setting(menu).setName("Last asked").setDesc(`${when(status.menu.at)}: ${status.menu.what}`);
+			new Setting(menu).setName("config.qml").setDesc("On the server's Obsidian page");
+		}
+
+		this.drawRules(folds, settings, status);
 		this.drawKept(folds, status);
 
-		if (asks) {
-			const menu = this.fold(folds, "menu", "Menu entries", status.menu ? "Works" : "");
-			new Setting(menu)
-				.setName("Last used")
-				.setDesc(status.menu ? `${ago(new Date(status.menu.at * 1000).toISOString(), Date.now())}: ${status.menu.what}` : "Not since the server started");
-			new Setting(menu).setName("Install, repair, new key").setDesc("On the server's Obsidian page");
-		}
-
-		const log = this.fold(folds, "log", "Recent activity", plural(status.log.length, "line"));
-		const lines = log.createDiv({ cls: "rmobsidian-log-lines" });
-		for (const line of [...status.log].reverse()) lines.createDiv({ text: line });
-		if (status.log.length > 0) {
-			new Setting(log).setName("For a bug report").addButton((button) =>
-				button.setButtonText("Copy").onClick(() => {
-					void navigator.clipboard.writeText(status.log.join("\n")).then(() => new Notice("Copied"));
-				}),
-			);
-		}
+		const advanced = this.fold(folds, "advanced", "Advanced", "");
+		new Setting(advanced).setName("Recent activity").addButton((button) => button.setButtonText("Show").onClick(() => this.showLog()));
 	}
 
 	/** Notes changed on both sides, and removals held back until they are allowed. */
@@ -661,14 +651,13 @@ class RmObsidianSettingTab extends PluginSettingTab {
 		const conflicts = this.plugin.openConflicts();
 		const waiting = status.waiting;
 		if (conflicts.length === 0 && !waiting) return;
-		const group = el.createDiv({ cls: "rmobsidian-group rmobsidian-needs" });
-		group.createDiv({ cls: "rmobsidian-group-title", text: "Needs you" });
+		this.section(el, "Needs you");
+		const group = this.group(el);
+		group.addClass("rmobsidian-needs");
 		for (const conflict of conflicts) {
-			const cut = conflict.note.lastIndexOf("/");
-			const folder = cut < 0 ? "Root" : conflict.note.slice(0, cut);
 			new Setting(group)
-				.setName(conflict.note.slice(cut + 1).replace(/\.md$/, ""))
-				.setDesc(`Changed in both places · ${folder} · ${ago(new Date(conflict.at * 1000).toISOString(), Date.now())}`)
+				.setName(conflict.note.slice(conflict.note.lastIndexOf("/") + 1).replace(/\.md$/, ""))
+				.setDesc(`Changed in both places, ${when(conflict.at)}`)
 				.addButton((button) =>
 					button
 						.setButtonText("Compare")
@@ -685,7 +674,7 @@ class RmObsidianSettingTab extends PluginSettingTab {
 				button.setButtonText("Look").onClick(() => {
 					const lines: Line[] = waiting.items.map((item) => ({ title: item, detail: "" }));
 					if (waiting.count > waiting.items.length) lines.push({ title: `and ${waiting.count - waiting.items.length} more`, detail: "" });
-					new ListModal(this.app, plural(waiting.count, "removal"), "Allow them only if you removed these yourself.", () => lines).open();
+					new ListModal(this.app, plural(waiting.count, "removal"), "", () => lines).open();
 				}),
 			)
 			.addButton((button) =>
@@ -693,70 +682,64 @@ class RmObsidianSettingTab extends PluginSettingTab {
 					.setButtonText("Allow")
 					.setClass("mod-warning")
 					.setDisabled(asked)
-					.onClick(() => void this.plugin.request({ type: "allow", target: waiting.id }).then(() => this.refresh())),
+					.onClick(() => {
+						new AgreeModal(
+							this.app,
+							`Allow ${plural(waiting.count, "removal")}?`,
+							["Many notes left at once, which can mean a fault, such as the reMarkable being signed out. They are removed at the next sync, into the trash unless removing deletes for good."],
+							"I removed these myself.",
+							"Allow these removals",
+							(agreed) => {
+								if (agreed) void this.plugin.request({ type: "allow", target: waiting.id }).then(() => this.refresh());
+							},
+						).open();
+					}),
 			);
 	}
 
-	private drawConflictsAndRemovals(folds: HTMLElement, settings: SyncSettings, status: ServerStatus) {
-		const modes: Record<ConflictMode, string> = {
-			ask: "Always ask me",
-			join: "Join, ask about the rest",
-			remarkable: "Join, the reMarkable wins",
-			obsidian: "Join, the vault wins",
-		};
-		const forGood = settings.deletions.removal === "permanent" && settings.deletions.agreed;
-		const trash = `Trash, ${status.trashDays} days`;
-		const el = this.fold(folds, "conflicts", "Conflicts and removals", `${settings.conflicts.mode === "ask" ? "Ask" : "Join"} · ${forGood ? "Delete for good" : "Trash"}`);
-		new Setting(el).setName("Changed in both places").addDropdown((dropdown) =>
-			dropdown
-				.addOptions(modes)
-				.setValue(settings.conflicts.mode)
-				.onChange((value) => {
-					void this.plugin.update((s) => {
-						s.conflicts.mode = value as ConflictMode;
-					});
-				}),
-		);
-		new Setting(el).setName("Synced copy deleted").addDropdown((dropdown) =>
-			dropdown
-				.addOptions({ keep: "Keep the original, stop syncing", restore: "Bring the copy back", delete: "Delete the original too" })
-				.setValue(settings.deletions.copyDeleted)
-				.onChange((value) => {
-					void this.plugin.update((s) => {
-						s.deletions.copyDeleted = value as CopyDeleted;
-					});
-				}),
-		);
-		new Setting(el).setName("Removals").addDropdown((dropdown) =>
-			dropdown
-				.addOptions({ trash, permanent: "Delete for good" })
-				.setValue(forGood ? "permanent" : "trash")
-				.onChange((value) => {
-					if (value !== "permanent") {
-						void this.plugin.update((s) => {
+	private drawRules(folds: HTMLElement, settings: SyncSettings, status: ServerStatus) {
+		const permanent = settings.deletions.removal === "permanent" && settings.deletions.agreed;
+		const el = this.fold(folds, "rules", "Conflicts and removals", `${CONFLICT_WORDS[settings.conflicts.mode]} · ${permanent ? "Delete" : "Trash"}`);
+		this.select(el, "Changed in both places", CONFLICT_MODES, settings.conflicts.mode, (s, value) => {
+			s.conflicts.mode = value;
+		});
+		this.select(el, "Synced copy deleted", COPY_DELETED, settings.deletions.copyDeleted, (s, value) => {
+			s.deletions.copyDeleted = value;
+		});
+		const removals = new Setting(el).setName("Removals");
+		this.word(removals, "", permanent ? "Delete for good" : `Trash, ${status.trashDays} days`);
+		if (permanent) {
+			removals.addButton((button) =>
+				button.setButtonText("Use the trash").onClick(() => {
+					void this.plugin
+						.update((s) => {
 							s.deletions.removal = "trash";
 							s.deletions.agreed = false;
-						});
-						return;
-					}
+						})
+						.then(() => this.refresh());
+				}),
+			);
+			return;
+		}
+		removals.addButton((button) =>
+			button
+				.setButtonText("Delete for good")
+				.setClass("mod-warning")
+				.onClick(() => {
 					new AgreeModal(
 						this.app,
 						"Delete for good?",
-						[
-							"With this on, anything removed is deleted at once, on the reMarkable and in this vault. There is no trash and no way to bring it back.",
-							"Documents with your handwriting on them are still kept, and large removals still wait for your OK.",
-						],
+						["Anything removed is deleted at once, on the reMarkable and in the vault, with no trash and no way back. Documents with your handwriting are still kept. Large removals still wait for your OK."],
 						"I understand that removed notes and documents cannot be brought back.",
-						"Delete for good from now on",
+						"Delete for good",
 						(agreed) => {
-							if (agreed) {
-								void this.plugin.update((s) => {
+							if (!agreed) return;
+							void this.plugin
+								.update((s) => {
 									s.deletions.removal = "permanent";
 									s.deletions.agreed = true;
-								});
-							} else {
-								dropdown.setValue("trash");
-							}
+								})
+								.then(() => this.refresh());
 						},
 					).open();
 				}),
@@ -764,14 +747,36 @@ class RmObsidianSettingTab extends PluginSettingTab {
 	}
 
 	private drawKept(folds: HTMLElement, status: ServerStatus) {
+		const trash = status.trash.length;
 		const inVault = status.trash.filter((t) => t.where === "vault").length;
 		const stopped = status.notSynced.length;
-		const el = this.fold(folds, "kept", "Kept", `${inVault} in trash · ${stopped} not synced`);
-		if (status.server.startsWith("rmfakecloud")) new Setting(el).setName("Handwriting").setDesc("To Archive");
-		const stoppedRow = new Setting(el).setName("No longer synced").setDesc(String(stopped));
+		const el = this.fold(folds, "kept", "Kept", trash > 0 ? `${trash} in trash` : "");
+		if (status.server.startsWith("rmfakecloud")) this.word(new Setting(el).setName("Handwriting"), "ok", "To Archive");
+		const stoppedRow = new Setting(el).setName("No longer synced");
+		this.word(stoppedRow, "", String(stopped));
 		if (stopped > 0) stoppedRow.addButton((button) => button.setButtonText("Show").onClick(() => this.showStopped()));
-		const trashRow = new Setting(el).setName("Trash").setDesc(String(inVault));
-		if (status.trash.length > 0) trashRow.addButton((button) => button.setButtonText("Show").onClick(() => this.showTrash()));
+		const trashRow = new Setting(el).setName("Trash");
+		this.word(trashRow, "", String(trash));
+		if (trash > 0) trashRow.addButton((button) => button.setButtonText("Show").onClick(() => this.showTrash()));
+		if (inVault > 0 && !this.plugin.asked("emptyTrash")) {
+			trashRow.addButton((button) =>
+				button
+					.setButtonText("Empty")
+					.setClass("mod-warning")
+					.onClick(() => {
+						new AgreeModal(
+							this.app,
+							"Empty the trash?",
+							[`The ${inVault === 1 ? "item" : `${inVault} items`} in the vault's trash are deleted for good.`],
+							"I understand that they cannot be brought back.",
+							"Empty the trash",
+							(agreed) => {
+								if (agreed) void this.plugin.request({ type: "emptyTrash" }).then(() => this.refresh());
+							},
+						).open();
+					}),
+			);
+		}
 	}
 
 	private showTrash() {
@@ -789,8 +794,7 @@ class RmObsidianSettingTab extends PluginSettingTab {
 					action: gone ? undefined : { label: "Restore", run: () => this.plugin.restore(item) },
 				};
 			});
-		const asked = this.plugin.asked("emptyTrash");
-		new ListModal(this.app, "Trash", "", lines, asked ? undefined : { label: "Empty", warning: true, run: () => this.plugin.request({ type: "emptyTrash" }) }).open();
+		new ListModal(this.app, "Trash", "", lines).open();
 	}
 
 	private showStopped() {
@@ -799,20 +803,47 @@ class RmObsidianSettingTab extends PluginSettingTab {
 				const asked = this.plugin.asked("resume", item.target);
 				return {
 					title: item.name,
-					detail: asked ? "Asked" : item.archived ? "Document in Archive" : item.kind === "note" ? "Document deleted on the reMarkable" : "Notes deleted in the vault",
+					detail: asked ? "Asked" : item.archived ? "Its document is in Archive. The note is kept." : item.kind === "note" ? "Its document was deleted on the reMarkable. The note is kept." : "Its notes were deleted in the vault. The notebook is kept.",
 					action: asked ? undefined : { label: "Sync again", run: () => this.plugin.request({ type: "resume", kind: item.kind, target: item.target }) },
 				};
 			});
 		new ListModal(this.app, "No longer synced", "", lines).open();
 	}
 
-	/** A row that opens in place: its name, and one word for what is inside. */
-	private fold(el: HTMLElement, id: FoldId, name: string, word: string): HTMLElement {
+	private showLog() {
+		const log = [...(this.plugin.status?.log ?? [])].reverse();
+		new ListModal(this.app, "Recent activity", "", () => log.map((line) => ({ title: line, detail: "" })), {
+			label: "Copy all",
+			run: () => navigator.clipboard.writeText(log.join("\n")).then(() => void new Notice("Copied")),
+		}).open();
+	}
+
+	/** A heading above a group, as the server's page has them. */
+	private section(el: HTMLElement, name: string) {
+		el.createDiv({ cls: "rmobsidian-section", text: name });
+	}
+
+	private group(el: HTMLElement): HTMLElement {
+		return el.createDiv({ cls: "rmobsidian-group" });
+	}
+
+	/** One state word before a row's buttons. */
+	private word(row: Setting, mood: Mood, text: string) {
+		const el = createSpan({ cls: "rmobsidian-state", text });
+		if (mood !== "") el.addClass(`is-${mood}`);
+		row.controlEl.prepend(el);
+	}
+
+	/** A settings row that opens in place: its name, and one word for what is inside. */
+	private fold(el: HTMLElement, id: FoldId, name: string, word: string, mood: Mood = ""): HTMLElement {
 		const details = el.createEl("details", { cls: "rmobsidian-fold" });
 		details.open = this.folds.has(id);
 		const summary = details.createEl("summary");
 		summary.createSpan({ cls: "rmobsidian-fold-name", text: name });
-		summary.createSpan({ cls: "rmobsidian-fold-word", text: word });
+		if (word !== "") {
+			const state = summary.createSpan({ cls: "rmobsidian-state", text: word });
+			if (mood !== "") state.addClass(`is-${mood}`);
+		}
 		details.addEventListener("toggle", () => {
 			if (details.open) this.folds.add(id);
 			else this.folds.delete(id);
@@ -820,30 +851,37 @@ class RmObsidianSettingTab extends PluginSettingTab {
 		return details.createDiv({ cls: "rmobsidian-fold-body" });
 	}
 
-	/** A switch with On or Off as its state word. */
 	private toggle(el: HTMLElement, name: string, value: boolean, change: (settings: SyncSettings, on: boolean) => void, after?: () => void) {
-		new Setting(el)
-			.setName(name)
-			.setDesc(onOff(value))
-			.addToggle((toggle) =>
-				toggle.setValue(value).onChange((on) => {
-					void this.plugin
-						.update((s) => change(s, on))
-						.then(() => {
-							after?.();
-							this.refresh();
-						});
+		new Setting(el).setName(name).addToggle((toggle) =>
+			toggle.setValue(value).onChange((on) => {
+				void this.plugin
+					.update((s) => change(s, on))
+					.then(() => {
+						after?.();
+						this.refresh();
+					});
+			}),
+		);
+	}
+
+	private select<T extends string>(el: HTMLElement, name: string, all: Record<T, string>, value: T, change: (settings: SyncSettings, value: T) => void) {
+		new Setting(el).setName(name).addDropdown((dropdown) =>
+			dropdown
+				.addOptions(all)
+				.setValue(value)
+				.onChange((picked) => {
+					void this.plugin.update((s) => change(s, picked as T)).then(() => this.refresh());
 				}),
-			);
+		);
 	}
 
 	private folderRow(el: HTMLElement, kind: FolderKind, name: string, folders: string[]) {
-		const rootHint = kind === "send" ? "notes in no folder" : "notebooks in no folder";
+		const rootHint = kind === "send" ? "Notes that are in no folder" : "Notebooks that are in no folder";
 		new Setting(el)
 			.setName(name)
 			.setDesc(summary(this.plugin.settings[kind], folders))
 			.addButton((button) =>
-				button.setButtonText("Choose").onClick(() => {
+				button.setButtonText("Choose folders").onClick(() => {
 					new FolderModal(this.app, name, rootHint, folders, this.plugin.settings[kind], (choices) => this.change(kind, choices)).open();
 				}),
 			);
