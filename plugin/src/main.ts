@@ -26,6 +26,12 @@ import {
 	SETTINGS_PATH,
 	SILENT_AFTER_MS,
 	STATUS_PATH,
+	REQUESTS_DIR,
+	parseRequestFile,
+	requestId,
+	requestPath,
+	requestText,
+	switchAsked,
 	ServerStatus,
 	SyncSettings,
 	TextSize,
@@ -61,6 +67,8 @@ type FolderKind = "send" | "import";
 export default class RmObsidianPlugin extends Plugin {
 	settings: SyncSettings = defaultSettings();
 	status: ServerStatus | null = null;
+	/** The requests that are files of their own and not yet reported done. */
+	private filed: Request[] = [];
 	/** True once the settings came from the file or from what the server reported. */
 	ready = false;
 	private tab: RmObsidianSettingTab | null = null;
@@ -144,7 +152,7 @@ export default class RmObsidianPlugin extends Plugin {
 		const changed = debounce(() => void this.reload(), 400, true);
 		const watch = (file: { path: string }) => {
 			const path = file.path.toLowerCase();
-			if (path === STATUS_PATH.toLowerCase() || path === SETTINGS_PATH.toLowerCase()) changed();
+			if (path === STATUS_PATH.toLowerCase() || path === SETTINGS_PATH.toLowerCase() || path.startsWith(`${REQUESTS_DIR.toLowerCase()}/`)) changed();
 		};
 		this.registerEvent(this.app.vault.on("modify", watch));
 		this.registerEvent(this.app.vault.on("create", watch));
@@ -152,6 +160,7 @@ export default class RmObsidianPlugin extends Plugin {
 		const tidy = debounce(() => void this.tidyEmptyFolders(), 2000, true);
 		this.registerEvent(
 			this.app.vault.on("delete", (file) => {
+				watch(file);
 				if (file.path.startsWith(`${REMARKABLE_DIR}/`)) tidy();
 			}),
 		);
@@ -186,6 +195,7 @@ export default class RmObsidianPlugin extends Plugin {
 		}
 		// A request the server reports as done has no reason to stay in the settings file.
 		const done = new Set(this.status?.done ?? []);
+		this.filed = (await this.readRequestFiles()).filter((r) => !done.has(r.id));
 		if (this.ready && this.settings.requests.some((r) => done.has(r.id))) {
 			await this.update((s) => {
 				s.requests = s.requests.filter((r) => !done.has(r.id));
@@ -353,21 +363,59 @@ export default class RmObsidianPlugin extends Plugin {
 
 	/** Ask the server to do something once. */
 	async request(request: Omit<Request, "id">) {
-		const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+		const id = requestId(Date.now(), Math.random());
+		if (this.status?.requestFiles) {
+			await this.fileRequest({ id, ...request, at: Date.now() });
+			return;
+		}
 		await this.update((s) => {
 			s.requests.push({ id, ...request });
 		});
 	}
 
+	/**
+	 * A request as a file of its own, for a server that says it reads them: two devices that ask at
+	 * once write two files, where one list in the settings file would keep only one device's.
+	 * The server deletes the file once it is done; the plugin never does.
+	 */
+	private async fileRequest(request: Request) {
+		const path = requestPath(request.id);
+		if (!this.ready || path === null) {
+			new Notice("rmObsidian has no report from the server yet, so nothing can be asked of it.");
+			return;
+		}
+		if (!(await this.app.vault.adapter.exists(REQUESTS_DIR))) await this.app.vault.createFolder(REQUESTS_DIR).catch(() => undefined);
+		await this.app.vault.create(path, requestText(request));
+		this.filed.push(request);
+		this.tab?.refresh();
+	}
+
+	/** The requests in the requests folder, as the disk has them: the folder's own files only. */
+	private async readRequestFiles(): Promise<Request[]> {
+		const adapter = this.app.vault.adapter;
+		if (!(await adapter.exists(REQUESTS_DIR))) return [];
+		const out: Request[] = [];
+		for (const path of (await adapter.list(REQUESTS_DIR)).files) {
+			const text = await adapter.read(path).catch(() => null);
+			const request = text === null ? null : parseRequestFile(path.slice(path.lastIndexOf("/") + 1), text);
+			if (request) out.push(request);
+		}
+		return out;
+	}
+
+	/** Everything asked and not yet reported done, in the settings file's list or as a file. */
+	private pending(): Request[] {
+		return [...this.settings.requests, ...this.filed];
+	}
+
 	/** Has this been asked for, and not yet reported as done? */
 	asked(type: Request["type"], target?: string): boolean {
-		return this.settings.requests.some((r) => r.type === type && r.target === target);
+		return this.pending().some((r) => r.type === type && r.target === target);
 	}
 
 	/** What a request of this kind not yet reported done asks for, or null when there is none. */
 	switchAsked(type: "importFiles" | "keepHandwriting"): boolean | null {
-		const last = this.settings.requests.filter((r) => r.type === type).pop();
-		return last ? last.target === "on" : null;
+		return switchAsked(this.pending(), type);
 	}
 
 	/**
@@ -375,7 +423,13 @@ export default class RmObsidianPlugin extends Plugin {
 	 * or a removed note's notebook kept in Archive.
 	 */
 	async askSwitch(type: "importFiles" | "keepHandwriting", on: boolean) {
-		const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+		const id = requestId(Date.now(), Math.random());
+		if (this.status?.requestFiles) {
+			// the newest file stands, so one is written only when it changes what is asked or what is so
+			const now = this.switchAsked(type) ?? this.status[type];
+			if (now !== on) await this.fileRequest({ id, type, target: on ? "on" : "off", at: Date.now() });
+			return;
+		}
 		await this.update((s) => {
 			// one request stands: the last word
 			s.requests = s.requests.filter((r) => r.type !== type);
