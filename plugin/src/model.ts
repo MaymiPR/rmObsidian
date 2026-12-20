@@ -17,8 +17,8 @@ export type Removal = "trash" | "permanent";
 /** Something the plugin asks the server to do once. The server reports the id as done. */
 export interface Request {
 	id: string;
-	type: "allow" | "resume" | "emptyTrash" | "switch" | "archive" | "sync" | "importFiles";
-	/** What the request is about: a path or an id, and for importFiles "on" or "off". */
+	type: "allow" | "resume" | "emptyTrash" | "switch" | "archive" | "sync" | "importFiles" | "keepHandwriting";
+	/** What the request is about: a path or an id, and for importFiles and keepHandwriting "on" or "off". */
 	target?: string;
 	kind?: "note" | "notebook";
 	to?: "notebook" | "pdf";
@@ -96,6 +96,11 @@ export interface ServerStatus {
 	 * say: that server takes no sync request and no Import files request either.
 	 */
 	importFiles: boolean | null;
+	/**
+	 * Whether a removed note's notebook moves to Archive instead of following the rule for removals.
+	 * Null from a server that does not say: that server takes no request for it.
+	 */
+	keepHandwriting: boolean | null;
 	/** When the reMarkable's menu entries last asked the server, and for what; null when not yet. */
 	menu: { at: number; what: string } | null;
 }
@@ -223,6 +228,7 @@ export function parseStatus(text: string): ServerStatus | null {
 		conflicts: parseConflicts(data.conflicts),
 		asNotebook: strings(data.asNotebook),
 		importFiles: typeof data.importFiles === "boolean" ? data.importFiles : null,
+		keepHandwriting: typeof data.keepHandwriting === "boolean" ? data.keepHandwriting : null,
 		menu: isRecord(data.menu) && typeof data.menu.what === "string" ? { at: count(data.menu.at), what: data.menu.what } : null,
 	};
 }

@@ -1,90 +1,20 @@
-/* rmObsidian. Colours, spacing and type come from Obsidian's own variables, so the screen
-   follows the theme in light and dark. Corners are square, as on the server's pages. */
+/* rmObsidian. Colours, spacing, corners and type come from Obsidian's own variables, so the screen
+   follows the theme in light and dark. The settings screen is laid out as the server's Obsidian
+   page: headings, groups of rows, one state word per row, settings that open in place. */
 
-.rmobsidian-settings button,
-.rmobsidian-settings select,
-.rmobsidian-settings .checkbox-container,
-.rmobsidian-settings .checkbox-container::after,
-.rmobsidian-folder-modal button,
-.rmobsidian-folder-modal input,
-.rmobsidian-list-modal button,
-.rmobsidian-compare-modal button {
-	border-radius: 0;
-}
+/* ---------- headings, groups of rows, state words ---------- */
 
-/* ---------- the state on top ---------- */
-
-.rmobsidian-head {
-	display: flex;
-	align-items: center;
-	gap: var(--size-4-3);
-	margin-bottom: var(--size-4-4);
-}
-
-.rmobsidian-head-icon {
-	--icon-size: 32px;
-	flex: none;
-	display: flex;
-	color: var(--interactive-accent);
-}
-
-.rmobsidian-head-words {
-	flex: 1 1 auto;
-	min-width: 0;
-}
-
-.rmobsidian-head-title {
-	font-size: var(--font-ui-large);
+.rmobsidian-section {
+	margin: var(--size-4-6) 0 var(--size-4-2);
+	font-size: var(--font-ui-medium);
 	font-weight: var(--font-semibold);
 }
-
-.rmobsidian-line {
-	color: var(--text-muted);
-	font-size: var(--font-ui-small);
-	line-height: var(--line-height-tight);
-	font-variant-numeric: tabular-nums;
-	overflow-wrap: anywhere;
-}
-
-.rmobsidian-state {
-	flex: none;
-	padding: var(--size-2-1) var(--size-4-2);
-	border: 1px solid currentColor;
-	font-size: var(--font-ui-small);
-	font-weight: var(--font-semibold);
-	white-space: nowrap;
-	color: var(--text-faint);
-}
-
-.rmobsidian-state.is-ok {
-	color: var(--color-green);
-}
-
-.rmobsidian-state.is-warn {
-	color: var(--color-orange);
-}
-
-/* ---------- groups of rows, and rows that open in place ---------- */
 
 .rmobsidian-group,
 .rmobsidian-fold {
 	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m);
 	background: var(--background-primary);
-}
-
-.rmobsidian-group {
-	margin-bottom: var(--size-4-4);
-}
-
-.rmobsidian-group-title {
-	padding: var(--size-4-2) var(--size-4-4);
-	border-bottom: 1px solid var(--background-modifier-border);
-	background: var(--background-secondary);
-	color: var(--text-faint);
-	font-size: var(--font-ui-smaller);
-	font-weight: var(--font-semibold);
-	letter-spacing: 0.05em;
-	text-transform: uppercase;
 }
 
 .rmobsidian-group .setting-item,
@@ -95,12 +25,12 @@
 }
 
 .rmobsidian-group > .setting-item:first-child,
-.rmobsidian-group-title + .setting-item,
 .rmobsidian-fold-body > .setting-item:first-child {
 	border-top: none;
 }
 
 .rmobsidian-settings .setting-item-name {
+	font-weight: var(--font-semibold);
 	overflow-wrap: anywhere;
 }
 
@@ -113,27 +43,57 @@
 	display: none;
 }
 
-.rmobsidian-needs .setting-item-name::before {
+.rmobsidian-icon {
+	--icon-size: 28px;
+	flex: none;
+	display: flex;
+	margin-right: var(--size-4-3);
+	color: var(--interactive-accent);
+}
+
+.rmobsidian-state {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--size-2-3);
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.rmobsidian-state::before {
 	content: "";
-	display: inline-block;
+	flex: none;
 	width: 8px;
 	height: 8px;
-	margin-right: var(--size-4-2);
+	border-radius: 50%;
+	background: var(--text-faint);
+}
+
+.rmobsidian-state.is-ok::before {
+	background: var(--color-green);
+}
+
+.rmobsidian-state.is-warn::before {
 	background: var(--color-orange);
 }
 
-.rmobsidian-folds {
-	margin-bottom: var(--size-4-4);
+.rmobsidian-state.is-busy::before {
+	background: var(--color-blue);
 }
 
-.rmobsidian-fold + .rmobsidian-fold {
-	border-top: none;
+/* ---------- settings that open in place ---------- */
+
+.rmobsidian-folds {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-3);
 }
 
 .rmobsidian-fold > summary {
 	display: flex;
 	align-items: center;
-	gap: var(--size-4-2);
+	gap: var(--size-4-3);
 	min-height: 48px;
 	padding: var(--size-4-2) var(--size-4-4);
 	cursor: pointer;
@@ -144,18 +104,20 @@
 	display: none;
 }
 
-.rmobsidian-fold > summary::before {
-	content: "›";
+.rmobsidian-fold > summary::after {
+	content: "";
 	flex: none;
-	width: 12px;
-	color: var(--text-faint);
-	font-size: var(--font-ui-large);
-	line-height: 1;
-	text-align: center;
+	width: 7px;
+	height: 7px;
+	margin: 0 var(--size-2-2) 3px;
+	border-right: 1.5px solid var(--text-muted);
+	border-bottom: 1.5px solid var(--text-muted);
+	transform: rotate(45deg);
 }
 
-.rmobsidian-fold[open] > summary::before {
-	transform: rotate(90deg);
+.rmobsidian-fold[open] > summary::after {
+	margin-bottom: -3px;
+	transform: rotate(225deg);
 }
 
 .rmobsidian-fold > summary:focus-visible {
@@ -164,15 +126,9 @@
 }
 
 .rmobsidian-fold-name {
+	flex: 1 1 auto;
+	min-width: 0;
 	font-weight: var(--font-semibold);
-}
-
-.rmobsidian-fold-word {
-	margin-left: auto;
-	color: var(--text-muted);
-	font-size: var(--font-ui-small);
-	font-variant-numeric: tabular-nums;
-	text-align: right;
 	overflow-wrap: anywhere;
 }
 
@@ -180,22 +136,8 @@
 	border-top: 1px solid var(--background-modifier-border);
 }
 
-.rmobsidian-log-lines {
-	max-height: 14em;
-	overflow-y: auto;
-	padding: var(--size-4-2) var(--size-4-4);
-	font-family: var(--font-monospace);
-	font-size: var(--font-ui-smaller);
-	color: var(--text-muted);
-	overflow-wrap: anywhere;
-	user-select: text;
-}
-
-.rmobsidian-log-lines:empty {
-	display: none;
-}
-
-/* On a phone a row's choice sits under its name at full width, and everything pressed is 44 px high. */
+/* On a phone a row's buttons and choices sit under its name, as on the server's page, and
+   everything pressed is 44 px high. A row with only a switch keeps it on the right. */
 @media (max-width: 600px) {
 	.rmobsidian-settings button,
 	.rmobsidian-settings select,
@@ -207,26 +149,31 @@
 	}
 
 	.rmobsidian-settings .setting-item:has(select),
-	.rmobsidian-needs .setting-item {
-		flex-direction: column;
-		align-items: stretch;
+	.rmobsidian-settings .setting-item:has(.setting-item-control button) {
+		flex-wrap: wrap;
 		gap: var(--size-4-2);
 	}
 
-	.rmobsidian-settings .setting-item:has(select) .setting-item-control,
-	.rmobsidian-needs .setting-item-control {
-		width: 100%;
+	.rmobsidian-settings .setting-item:has(select) .setting-item-info,
+	.rmobsidian-settings .setting-item:has(.setting-item-control button) .setting-item-info {
+		flex: 1 1 60%;
 	}
 
-	.rmobsidian-settings .setting-item select,
-	.rmobsidian-needs .setting-item-control button {
+	.rmobsidian-settings .setting-item:has(select) .setting-item-control,
+	.rmobsidian-settings .setting-item:has(.setting-item-control button) .setting-item-control {
+		flex: 1 1 100%;
+		justify-content: flex-start;
+		flex-wrap: wrap;
+	}
+
+	.rmobsidian-settings .setting-item-control .rmobsidian-state {
+		flex: 1 1 100%;
+	}
+
+	.rmobsidian-settings .setting-item select {
 		flex: 1 1 0;
 		width: 100%;
 		max-width: none;
-	}
-
-	.rmobsidian-fold-word {
-		max-width: 50%;
 	}
 }
 

@@ -84,46 +84,16 @@ a vault synced with [Self-hosted LiveSync](https://github.com/vrtmrz/obsidian-li
 
 1. **Connect the vault.** In rmfakecloud-rs's web app: **Connections**, **Add a connection**, **Obsidian**.
    Paste LiveSync's setup URI, then choose the folders to sync on the Obsidian page that opens.
-2. **Put the entries on the reMarkable.** On a tablet linked to the server, the tablet's **Tools** installs them.
-   Without the link, open **Menu entries on the tablet** on the Obsidian page: **Download the files** gives
-   `config.qml` and `rmobsidian-3.29.qmd`. Copy them from the folder they are in, then restart the mods:
-
-   ```sh
-   ssh root@10.11.99.1 "mkdir -p /home/root/.config/rmobsidian /home/root/xovi/exthome/qt-resource-rebuilder"
-   scp config.qml rmobsidian-3.29.qmd root@10.11.99.1:/tmp/
-   ssh root@10.11.99.1 "cd /tmp && mv config.qml /home/root/.config/rmobsidian/ && chmod 600 /home/root/.config/rmobsidian/config.qml && mv rmobsidian-3.29.qmd /home/root/xovi/exthome/qt-resource-rebuilder/"
-   ```
-
-   `10.11.99.1` is the reMarkable over its USB cable.
-3. **Add the plugin (optional).** In Obsidian, install [BRAT](https://github.com/TfTHacker/obsidian42-brat), run
-   **BRAT: Add a beta plugin for testing** and enter `MaymiPR/rmObsidian`.
-
-Each release lists SHA-256 checksums in `SHA256SUMS.txt`, and its files carry GitHub build provenance attestations:
-
-```sh
-gh attestation verify rmobsidian-3.29.qmd --repo MaymiPR/rmObsidian
-```
-
-## Usage
-
-| To | Do this |
-|---|---|
-| Send a document to the vault | Hold it in the file list, **More**, **Send to vault as PDF** or **as PNG**. It lands in `Inbox/reMarkable/` |
-| Type in a note on the reMarkable | Hold it under `Obsidian/`, **More**, **Convert to notebook**. **Convert to PDF** turns it back |
-| Do the same from Obsidian | The note's menu or the command palette: **Edit this note on the reMarkable as a notebook** |
-| Handle several documents | Select them, then **More**. **Convert** shows when all of them are of one kind |
-| Choose what syncs | Settings, rmObsidian in Obsidian, or the Obsidian page of the server's web app |
-| Settle a conflict | The notice in Obsidian opens both versions side by side |
-| Bring something back | The reMarkable's own trash, or **Trash in this vault** on the plugin's screen |
-| Put a document away | **More**, **Archive to server**. That entry is the server's own, not this project's |
+2. **Put the entries on the reMarkable.** Link the tablet to the server. Then, on the Obsidian page, the row
+   **rmObsidian patches** has one button: **Install**. The tablet's **Tools** has the same row.
 
 A document locked with a passcode goes through the reMarkable's own **Send by email**. What each entry does step by
 step, and what it needs, is in [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md).
 
 ## Configuration
 
-The reMarkable part reads `/home/root/.config/rmobsidian/config.qml`. The server makes the file; by hand, start
-from [`remarkable/config.example.qml`](remarkable/config.example.qml).
+The reMarkable part reads `/home/root/.config/rmobsidian/config.qml`. The server makes the file when it
+installs the entries; [`remarkable/config.example.qml`](remarkable/config.example.qml) shows its form.
 
 | Setting | Holds |
 |---|---|
@@ -182,8 +152,8 @@ and the reMarkable's software version. To change the code, read [CONTRIBUTING.md
 The plugin makes no network request and holds no secret. On the reMarkable, the menu's token is kept in a file only
 the tablet's own user can read; a mod on the reMarkable runs as root and can read it. The vault's login stays on
 the server, and what the server protects is in
-[its README](https://github.com/MaymiPR/rmfakecloud-rs#security). Install the menu file from the server's Obsidian
-page or from this project's releases only.
+[its README](https://github.com/MaymiPR/rmfakecloud-rs#security). Install the menu file with the server's **rmObsidian patches**
+row only.
 
 Please report a security bug privately, as [SECURITY.md](SECURITY.md) describes, not in a public issue.
 
